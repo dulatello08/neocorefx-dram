@@ -74,13 +74,18 @@ Current scaffold BIST depth is 64 words for fast FPGA iteration.
 Use:
 
 ```bash
-python3 scripts/program_and_listen.py --build
+python3 scripts/program_and_listen.py --bit build/fpga/top_litedram_clean_25.bit
 ```
 
 What it does:
 
-- builds bitstream (`make bit`)
-- programs board via `fujprog`
+- programs board via fixed `fujprog` path (`/Users/dulat/Downloads/oss-cad-suite/bin/fujprog`)
 - auto-detects serial port
 - reads UART diagnostics
-- summarizes pass/fail, error count, first failing address/data
+- summarizes explicit `BIST PASS` / `BIST FAIL` / `BIST INCOMPLETE`
+
+Optional:
+
+```bash
+python3 scripts/program_and_listen.py --build --bit build/fpga/top_litedram_clean_25.bit
+```
