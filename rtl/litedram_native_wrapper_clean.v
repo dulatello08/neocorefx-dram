@@ -50,15 +50,47 @@ module litedram_native_wrapper_clean #(
 
 wire core_user_rst;
 wire core_init_error;
+wire csr_init_done;
+wire csr_init_error;
+wire [15:0] csr_debug_read;
 
 wire wb_ctrl_ack;
 wire [31:0] wb_ctrl_dat_r;
 wire wb_ctrl_err;
+wire [29:0] wb_ctrl_adr;
+wire [1:0]  wb_ctrl_bte;
+wire [2:0]  wb_ctrl_cti;
+wire        wb_ctrl_cyc;
+wire [31:0] wb_ctrl_dat_w;
+wire [3:0]  wb_ctrl_sel;
+wire        wb_ctrl_stb;
+wire        wb_ctrl_we;
+
+litedram_csr_init #(
+    .CAS_LATENCY(2)
+) u_csr_init (
+    .clk     (clk),
+    .rst     (rst),
+    .done    (csr_init_done),
+    .error   (csr_init_error),
+    .debug_read_data(csr_debug_read),
+    .wb_adr  (wb_ctrl_adr),
+    .wb_bte  (wb_ctrl_bte),
+    .wb_cti  (wb_ctrl_cti),
+    .wb_cyc  (wb_ctrl_cyc),
+    .wb_dat_w(wb_ctrl_dat_w),
+    .wb_sel  (wb_ctrl_sel),
+    .wb_stb  (wb_ctrl_stb),
+    .wb_we   (wb_ctrl_we),
+    .wb_ack  (wb_ctrl_ack),
+    .wb_dat_r(wb_ctrl_dat_r),
+    .wb_err  (wb_ctrl_err)
+);
 
 litedram_core u_litedram (
     .clk                   (clk),
     .rst                   (rst),
-    .init_done             (init_done),
+    .init_done             (),
     .init_error            (core_init_error),
 
     .sdram_a               (sdram_a),
@@ -70,11 +102,6 @@ litedram_core u_litedram (
     .sdram_dq              (sdram_d),
     .sdram_ras_n           (sdram_rasn),
     .sdram_we_n            (sdram_wen),
-    .dbg_dfi_cmd_addr      (debug_dfi_cmd_addr),
-    .dbg_dfi_cmd_ctrl      (debug_dfi_cmd_ctrl),
-    .dbg_dfi_rddata        (debug_dfi_rddata),
-    .dbg_dfi_rddata_valid  (debug_dfi_rddata_valid),
-    .dbg_dfi_rddata_en     (debug_dfi_rddata_en),
 
     .user_clk              (user_clk),
     .user_rst              (core_user_rst),
@@ -90,25 +117,30 @@ litedram_core u_litedram (
     .user_port_0_wdata_valid(user_wdata_valid),
     .user_port_0_wdata_we  (user_wdata_we),
 
-    .wb_ctrl_adr           (30'd0),
-    .wb_ctrl_bte           (2'd0),
-    .wb_ctrl_cti           (3'd0),
-    .wb_ctrl_cyc           (1'b0),
-    .wb_ctrl_dat_w         (32'd0),
-    .wb_ctrl_sel           (4'd0),
-    .wb_ctrl_stb           (1'b0),
-    .wb_ctrl_we            (1'b0),
+    .wb_ctrl_adr           (wb_ctrl_adr),
+    .wb_ctrl_bte           (wb_ctrl_bte),
+    .wb_ctrl_cti           (wb_ctrl_cti),
+    .wb_ctrl_cyc           (wb_ctrl_cyc),
+    .wb_ctrl_dat_w         (wb_ctrl_dat_w),
+    .wb_ctrl_sel           (wb_ctrl_sel),
+    .wb_ctrl_stb           (wb_ctrl_stb),
+    .wb_ctrl_we            (wb_ctrl_we),
     .wb_ctrl_ack           (wb_ctrl_ack),
     .wb_ctrl_dat_r         (wb_ctrl_dat_r),
     .wb_ctrl_err           (wb_ctrl_err)
 );
 
-assign user_rst = core_user_rst;
-
-assign init_error = core_init_error;
-assign init_debug_read = 16'd0;
-assign init_debug_flags = {15'd0, core_init_error};
-assign phy_init_done = init_done;
+assign init_done = csr_init_done;
+assign user_rst = core_user_rst | ~csr_init_done;
+assign init_error = core_init_error | csr_init_error;
+assign init_debug_read = csr_debug_read;
+assign init_debug_flags = {14'd0, core_init_error, csr_init_error};
+assign phy_init_done = csr_init_done;
+assign debug_dfi_cmd_addr = 16'h0000;
+assign debug_dfi_cmd_ctrl = 4'h0;
+assign debug_dfi_rddata = 16'h0000;
+assign debug_dfi_rddata_valid = 1'b0;
+assign debug_dfi_rddata_en = 1'b0;
 
 // Forward generated clock with optional half-cycle inversion.
 ODDRX1F u_sdram_clk_ddr (

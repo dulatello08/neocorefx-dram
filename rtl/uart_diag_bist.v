@@ -202,9 +202,8 @@ always @(posedge clk) begin
         tx_valid     <= 1'b0;
         tx_data      <= 8'h00;
     end else begin
-        tx_valid <= 1'b0;
-
         if (!active) begin
+            tx_valid <= 1'b0;
             if (period_count == REPORT_PERIOD_CYCLES-1) begin
                 period_count <= 32'd0;
                 active       <= 1'b1;
@@ -212,14 +211,22 @@ always @(posedge clk) begin
             end else begin
                 period_count <= period_count + 1'b1;
             end
-        end else if (tx_ready) begin
-            tx_valid <= 1'b1;
-            tx_data  <= msg_char(msg_pos);
-            if (msg_pos == MSG_LEN-1) begin
-                active  <= 1'b0;
-                msg_pos <= 8'd0;
+        end else begin
+            if (tx_valid) begin
+                if (tx_ready) begin
+                    tx_valid <= 1'b0;
+                    if (msg_pos == MSG_LEN-1) begin
+                        active  <= 1'b0;
+                        msg_pos <= 8'd0;
+                    end else begin
+                        msg_pos <= msg_pos + 1'b1;
+                    end
+                end
             end else begin
-                msg_pos <= msg_pos + 1'b1;
+                if (tx_ready) begin
+                    tx_valid <= 1'b1;
+                    tx_data  <= msg_char(msg_pos);
+                end
             end
         end
     end

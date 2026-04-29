@@ -22,5 +22,4 @@ mkdir -p "${OUT}"
   --gateware-dir "${OUT}/gateware" \
   --software-dir "${OUT}/software"
 
-python3 scripts/postprocess_litedram_core.py "${CORE_V}"
 echo "Generated: ${CORE_V}"

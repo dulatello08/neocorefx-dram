@@ -9,7 +9,7 @@ SEED          ?= 1
 LITEDRAM_CFG  ?= configs/litedram_ulx3s_sdr_25_w9825.yml
 CORE_V        := build/litedram/gateware/litedram_core.v
 CLEAN25_CORE  ?= $(CORE_V)
-CLEAN25_SRCS  := rtl/litedram_bist.v rtl/uart_diag_bist.v rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
+CLEAN25_SRCS  := rtl/litedram_test_master.v rtl/litedram_csr_init.v rtl/uart_diag_bist.v rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
 
 YOSYS         ?= yosys
 NEXTPNR       ?= nextpnr-ecp5
@@ -27,7 +27,7 @@ SVF           := $(BUILD_DIR)/$(TOP).svf
 
 all: bit
 
-$(CORE_V):
+$(CORE_V): $(LITEDRAM_CFG) scripts/gen_litedram_clean25.sh
 	LITEDRAM_CFG=$(LITEDRAM_CFG) ./scripts/gen_litedram_clean25.sh
 
 gen: $(CORE_V)

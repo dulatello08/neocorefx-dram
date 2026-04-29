@@ -21,6 +21,7 @@ localparam integer ADDR_WIDTH = 24;
 localparam integer USER_DATA_WIDTH = 16;
 localparam integer SDRAM_CLK_INVERT = 1;
 localparam integer TEST_WORDS = 64;
+localparam integer BIST_START_DELAY_CYCLES = 24'd5000000; // ~200ms @ 25MHz
 
 wire clk_sys = clk_25mhz;
 
@@ -40,6 +41,16 @@ wire [15:0] init_debug_flags;
 wire phy_init_done;
 wire user_clk;
 wire user_rst;
+reg [23:0] bist_start_delay = 24'd0;
+wire core_ready = (bist_start_delay == BIST_START_DELAY_CYCLES);
+
+always @(posedge user_clk) begin
+    if (user_rst) begin
+        bist_start_delay <= 24'd0;
+    end else if (!core_ready) begin
+        bist_start_delay <= bist_start_delay + 24'd1;
+    end
+end
 
 wire [ADDR_WIDTH-1:0] user_cmd_addr;
 wire user_cmd_ready;
@@ -108,14 +119,25 @@ wire bist_heartbeat;
 wire [ADDR_WIDTH-1:0] bist_first_error_addr;
 wire [USER_DATA_WIDTH-1:0] bist_first_error_got;
 wire [USER_DATA_WIDTH-1:0] bist_first_error_expected;
+wire [31:0] bist_write_cmd_count;
+wire [31:0] bist_write_data_count;
+wire [31:0] bist_read_cmd_count;
+wire [31:0] bist_read_data_count;
+wire [USER_DATA_WIDTH-1:0] bist_first_read_got;
+wire [USER_DATA_WIDTH-1:0] bist_first_read_expected;
+wire [ADDR_WIDTH-1:0] bist_first_read_addr;
+wire [USER_DATA_WIDTH-1:0] bist_read_sample0;
+wire [USER_DATA_WIDTH-1:0] bist_read_sample1;
+wire [USER_DATA_WIDTH-1:0] bist_read_sample2;
+wire [USER_DATA_WIDTH-1:0] bist_read_sample3;
 
-litedram_bist #(
+litedram_test_master #(
     .ADDR_WIDTH(ADDR_WIDTH),
     .DATA_WIDTH(USER_DATA_WIDTH),
     .TEST_WORDS(TEST_WORDS)
 ) u_bist (
     .clk       (user_clk),
-    .rst       (user_rst | ~init_done),
+    .rst       (user_rst | ~core_ready),
     .cmd_valid (user_cmd_valid),
     .cmd_ready (user_cmd_ready),
     .cmd_we    (user_cmd_we),
@@ -131,9 +153,20 @@ litedram_bist #(
     .fail      (bist_fail),
     .error_count(bist_error_count),
     .heartbeat (bist_heartbeat),
-    .first_error_addr(bist_first_error_addr),
-    .first_error_got(bist_first_error_got),
-    .first_error_expected(bist_first_error_expected)
+    .dbg_got(bist_first_error_got),
+    .dbg_expected(bist_first_error_expected),
+    .dbg_err_addr(bist_first_error_addr),
+    .dbg_write_cmd_count(bist_write_cmd_count),
+    .dbg_write_data_count(bist_write_data_count),
+    .dbg_read_cmd_count(bist_read_cmd_count),
+    .dbg_read_data_count(bist_read_data_count),
+    .dbg_first_read_got(bist_first_read_got),
+    .dbg_first_read_expected(bist_first_read_expected),
+    .dbg_first_read_addr(bist_first_read_addr),
+    .dbg_read_sample0(bist_read_sample0),
+    .dbg_read_sample1(bist_read_sample1),
+    .dbg_read_sample2(bist_read_sample2),
+    .dbg_read_sample3(bist_read_sample3)
 );
 
 uart_diag_bist #(
@@ -142,7 +175,7 @@ uart_diag_bist #(
 ) u_uart_diag (
     .clk         (user_clk),
     .rst         (user_rst),
-    .init_done   (init_done),
+    .init_done   (core_ready),
     .init_error  (init_error),
     .bist_done   (bist_done),
     .bist_fail   (bist_fail),
@@ -161,7 +194,7 @@ assign led = {
     bist_fail,                 // led[4]
     bist_done & ~bist_fail,    // led[3]
     bist_done,                 // led[2]
-    init_done,                 // led[1]
+    core_ready,                // led[1]
     ~sys_rst                   // led[0]
 };
 

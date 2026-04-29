@@ -1,19 +1,18 @@
 # ULX3S-85F 25MHz SDR profile for Winbond W9825G6KH-class x16 SDRAM.
-# Uses LiteDRAM's MT48LC16M16 geometry/timing model, which is the compatible
-# 64Mbit x16 SDR SDRAM class used on ULX3S boards.
+# 256Mbit x16 SDR SDRAM (4M words x 4 banks x 16 bits), 32MiB total.
 
 device: LFE5U-85F-6BG381C
 
 cpu: None
 
 memtype: SDR
-sdram_module: MT48LC16M16
+sdram_module: W9825G6KH6
 sdram_module_nb: 2
 sdram_rank_nb: 1
 sdram_phy: GENSDRPHY
 sdram_phy_cl: 2
-sdram_phy_read_latency: 4
-sdram_phy_write_latency: 0
+sdram_phy_read_latency: 5
+sdram_phy_write_latency: 1
 
 input_clk_freq: 25e6
 sys_clk_freq: 25e6
@@ -28,4 +27,4 @@ write_time: 16
 user_ports:
   0:
     type: native
-    block_until_ready: true
+    block_until_ready: false
