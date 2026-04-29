@@ -7,7 +7,7 @@ FREQ_MHZ      ?= 25.000
 SEED          ?= 1
 
 CLEAN25_CORE  ?= rtl/litedram_core_stub.v
-CLEAN25_SRCS  := rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
+CLEAN25_SRCS  := rtl/litedram_bist.v rtl/uart_diag_bist.v rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
 
 YOSYS         ?= yosys
 NEXTPNR       ?= nextpnr-ecp5

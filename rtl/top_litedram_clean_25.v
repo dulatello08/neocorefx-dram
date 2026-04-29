@@ -20,6 +20,7 @@ module top_litedram_clean_25 (
 localparam integer ADDR_WIDTH = 24;
 localparam integer USER_DATA_WIDTH = 16;
 localparam integer SDRAM_CLK_INVERT = 1;
+localparam integer TEST_WORDS = 64;
 
 wire clk_sys = clk_25mhz;
 
@@ -100,48 +101,80 @@ litedram_native_wrapper_clean #(
     .debug_dfi_rddata_en(debug_dfi_rddata_en)
 );
 
-assign user_cmd_addr    = {ADDR_WIDTH{1'b0}};
-assign user_cmd_valid   = 1'b0;
-assign user_cmd_we      = 1'b0;
-assign user_wdata_data  = {USER_DATA_WIDTH{1'b0}};
-assign user_wdata_valid = 1'b0;
-assign user_wdata_we    = {(USER_DATA_WIDTH/8){1'b0}};
-assign user_rdata_ready = 1'b1;
+wire bist_done;
+wire bist_fail;
+wire [31:0] bist_error_count;
+wire bist_heartbeat;
+wire [ADDR_WIDTH-1:0] bist_first_error_addr;
+wire [USER_DATA_WIDTH-1:0] bist_first_error_got;
+wire [USER_DATA_WIDTH-1:0] bist_first_error_expected;
 
-reg [25:0] hb_counter = 26'd0;
-always @(posedge user_clk) begin
-    if (user_rst) begin
-        hb_counter <= 26'd0;
-    end else begin
-        hb_counter <= hb_counter + 26'd1;
-    end
-end
+litedram_bist #(
+    .ADDR_WIDTH(ADDR_WIDTH),
+    .DATA_WIDTH(USER_DATA_WIDTH),
+    .TEST_WORDS(TEST_WORDS)
+) u_bist (
+    .clk       (user_clk),
+    .rst       (user_rst | ~init_done),
+    .cmd_valid (user_cmd_valid),
+    .cmd_ready (user_cmd_ready),
+    .cmd_we    (user_cmd_we),
+    .cmd_addr  (user_cmd_addr),
+    .wdata_valid(user_wdata_valid),
+    .wdata_ready(user_wdata_ready),
+    .wdata_data(user_wdata_data),
+    .wdata_we  (user_wdata_we),
+    .rdata_valid(user_rdata_valid),
+    .rdata_ready(user_rdata_ready),
+    .rdata_data(user_rdata_data),
+    .done      (bist_done),
+    .fail      (bist_fail),
+    .error_count(bist_error_count),
+    .heartbeat (bist_heartbeat),
+    .first_error_addr(bist_first_error_addr),
+    .first_error_got(bist_first_error_got),
+    .first_error_expected(bist_first_error_expected)
+);
+
+uart_diag_bist #(
+    .CLKS_PER_BIT(217),              // 25MHz / 115200 ~= 217
+    .REPORT_PERIOD_CYCLES(12500000)  // 0.5s @ 25MHz
+) u_uart_diag (
+    .clk         (user_clk),
+    .rst         (user_rst),
+    .init_done   (init_done),
+    .init_error  (init_error),
+    .bist_done   (bist_done),
+    .bist_fail   (bist_fail),
+    .error_count (bist_error_count),
+    .first_error_addr(bist_first_error_addr),
+    .first_error_got(bist_first_error_got),
+    .first_error_expected(bist_first_error_expected),
+    .heartbeat   (bist_heartbeat),
+    .tx          (ftdi_rxd)
+);
 
 assign led = {
-    init_error,
-    init_debug_flags[0],
-    init_debug_read[0],
-    user_wdata_ready,
-    hb_counter[25],
-    user_rst,
-    init_done,
-    ~sys_rst
+    init_error,                // led[7]
+    phy_init_done,             // led[6]
+    bist_heartbeat,            // led[5]
+    bist_fail,                 // led[4]
+    bist_done & ~bist_fail,    // led[3]
+    bist_done,                 // led[2]
+    init_done,                 // led[1]
+    ~sys_rst                   // led[0]
 };
-
-// Keep UART TX at idle-high for the ULX3S FTDI pin.
-assign ftdi_rxd = 1'b1;
 
 wire _unused_ok = &{
     1'b0,
-    user_cmd_ready,
-    user_rdata_data,
-    user_rdata_valid,
     debug_dfi_cmd_addr,
     debug_dfi_cmd_ctrl,
     debug_dfi_rddata,
     debug_dfi_rddata_valid,
     debug_dfi_rddata_en,
-    phy_init_done
+    phy_init_done,
+    init_debug_read,
+    init_debug_flags
 };
 
 endmodule
