@@ -6,7 +6,9 @@ PACKAGE       := CABGA381
 FREQ_MHZ      ?= 25.000
 SEED          ?= 1
 
-CLEAN25_CORE  ?= rtl/litedram_core_stub.v
+LITEDRAM_CFG  ?= configs/litedram_ulx3s_sdr_25_w9825.yml
+CORE_V        := build/litedram/gateware/litedram_core.v
+CLEAN25_CORE  ?= $(CORE_V)
 CLEAN25_SRCS  := rtl/litedram_bist.v rtl/uart_diag_bist.v rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
 
 YOSYS         ?= yosys
@@ -21,14 +23,19 @@ CFG           := $(BUILD_DIR)/$(TOP).config
 BIT           := $(BUILD_DIR)/$(TOP).bit
 SVF           := $(BUILD_DIR)/$(TOP).svf
 
-.PHONY: all synth pnr bit prog clean
+.PHONY: all gen synth pnr bit bit-stub prog clean
 
 all: bit
+
+$(CORE_V):
+	LITEDRAM_CFG=$(LITEDRAM_CFG) ./scripts/gen_litedram_clean25.sh
+
+gen: $(CORE_V)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-synth: | $(BUILD_DIR)
+synth: $(CLEAN25_CORE) | $(BUILD_DIR)
 	$(YOSYS) -p "read_verilog $(RTL_DEFINES) $(CLEAN25_SRCS); synth_ecp5 -top $(TOP) -json $(JSON) $(SYNTH_FLAGS)"
 
 pnr: synth
@@ -36,6 +43,9 @@ pnr: synth
 
 bit: pnr
 	$(ECPPACK) --compress --svf $(SVF) $(CFG) $(BIT)
+
+bit-stub: CLEAN25_CORE=rtl/litedram_core_stub.v
+bit-stub: bit
 
 prog: bit
 	fujprog $(BIT)

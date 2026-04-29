@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import glob
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+try:
+    import serial  # type: ignore
+except Exception as exc:  # pragma: no cover
+    print(f"error: pyserial not available: {exc}", file=sys.stderr)
+    print("hint: use a venv with pyserial (e.g. .venv311/bin/python ...)", file=sys.stderr)
+    raise SystemExit(1)
+
+
+STATUS_RE = re.compile(
+    r"ID=(?P<ID>[01])\s+IE=(?P<IE>[01])\s+BD=(?P<BD>[01])\s+BF=(?P<BF>[01])\s+"
+    r"EC=(?P<EC>[0-9A-Fa-f]{8})\s+A=(?P<A>[0-9A-Fa-f]{6})\s+"
+    r"G=(?P<G>[0-9A-Fa-f]{4})\s+E=(?P<E>[0-9A-Fa-f]{4})\s+H=(?P<H>[01])"
+)
+
+
+@dataclass
+class Status:
+    init_done: int
+    init_error: int
+    bist_done: int
+    bist_fail: int
+    error_count: int
+    first_addr: int
+    first_got: int
+    first_expected: int
+    heartbeat: int
+    raw: str
+
+
+def run(cmd: list[str], cwd: Path) -> None:
+    print(f"+ {' '.join(cmd)}")
+    subprocess.run(cmd, cwd=str(cwd), check=True)
+
+
+def detect_port() -> str | None:
+    patterns = [
+        "/dev/tty.usbserial*",
+        "/dev/tty.usbmodem*",
+        "/dev/ttyUSB*",
+        "/dev/ttyACM*",
+    ]
+    matches: list[str] = []
+    for pat in patterns:
+        matches.extend(sorted(glob.glob(pat)))
+    return matches[0] if matches else None
+
+
+def parse_status(line: str) -> Status | None:
+    m = STATUS_RE.search(line)
+    if not m:
+        return None
+    g = m.groupdict()
+    return Status(
+        init_done=int(g["ID"]),
+        init_error=int(g["IE"]),
+        bist_done=int(g["BD"]),
+        bist_fail=int(g["BF"]),
+        error_count=int(g["EC"], 16),
+        first_addr=int(g["A"], 16),
+        first_got=int(g["G"], 16),
+        first_expected=int(g["E"], 16),
+        heartbeat=int(g["H"]),
+        raw=line.strip(),
+    )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Build/program FPGA and summarize UART BIST output.")
+    ap.add_argument("--cwd", default=".", help="Project root")
+    ap.add_argument("--bit", default="build/fpga/top_litedram_clean_25.bit", help="Bitstream path")
+    ap.add_argument("--baud", type=int, default=115200, help="UART baud rate")
+    ap.add_argument("--port", default=None, help="Serial port (autodetect if omitted)")
+    ap.add_argument("--seconds", type=float, default=12.0, help="Listen duration")
+    ap.add_argument("--build", action="store_true", help="Run `make bit` before programming")
+    ap.add_argument("--skip-program", action="store_true", help="Do not call fujprog")
+    ap.add_argument("--fujprog", default="fujprog", help="fujprog executable")
+    args = ap.parse_args()
+
+    cwd = Path(args.cwd).resolve()
+    bit = (cwd / args.bit).resolve()
+
+    if args.build:
+        run(["make", "bit"], cwd)
+    if not bit.exists():
+        print(f"error: bitstream not found: {bit}", file=sys.stderr)
+        return 1
+
+    if not args.skip_program:
+        run([args.fujprog, str(bit)], cwd)
+
+    port = args.port or detect_port()
+    if port is None:
+        print("error: no UART port found (set --port)", file=sys.stderr)
+        return 1
+
+    print(f"Listening on {port} @ {args.baud} for {args.seconds:.1f}s")
+    statuses: list[Status] = []
+    lines_seen = 0
+    t_end = time.time() + args.seconds
+    with serial.Serial(port, args.baud, timeout=0.2) as ser:
+        while time.time() < t_end:
+            raw = ser.readline()
+            if not raw:
+                continue
+            line = raw.decode(errors="replace").strip()
+            lines_seen += 1
+            st = parse_status(line)
+            if st is not None:
+                statuses.append(st)
+                print(f"[status] {st.raw}")
+                if st.bist_done:
+                    # Let a few extra lines arrive for stable summary.
+                    t_end = min(t_end, time.time() + 0.8)
+            else:
+                print(f"[uart] {line}")
+
+    if not statuses:
+        print("Summary: no parseable status lines captured.")
+        return 3
+
+    last = statuses[-1]
+    print("\nSummary")
+    print(f"- Lines read: {lines_seen}")
+    print(f"- Status frames: {len(statuses)}")
+    print(f"- init_done={last.init_done} init_error={last.init_error}")
+    print(f"- bist_done={last.bist_done} bist_fail={last.bist_fail}")
+    print(f"- error_count=0x{last.error_count:08X}")
+    print(f"- first_error_addr=0x{last.first_addr:06X}")
+    print(f"- first_error_got=0x{last.first_got:04X}")
+    print(f"- first_error_expected=0x{last.first_expected:04X}")
+
+    if last.init_error or last.bist_fail:
+        return 2
+    if not last.bist_done:
+        return 4
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
