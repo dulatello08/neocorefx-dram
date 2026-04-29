@@ -14,6 +14,9 @@ SMOKE_TOP     := top_sdram_smoke
 SMOKE_SRCS    := $(PLL_SRC) rtl/uart_diag_tx.v rtl/uart_smoke_tx.v rtl/sdram_smoke_controller.v rtl/top_sdram_smoke.v
 NATIVE_TOP    := top_sdram_native_standalone
 NATIVE_SRCS   := $(PLL_SRC) rtl/litedram_test_master.v rtl/uart_diag_tx.v rtl/sdram_native_controller.v rtl/top_sdram_native_standalone.v
+CLEAN25_TOP   := top_litedram_clean_25
+CLEAN25_CORE  ?= rtl/litedram_core_stub.v
+CLEAN25_SRCS  := rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
 
 YOSYS         ?= yosys
 NEXTPNR       ?= nextpnr-ecp5
@@ -34,8 +37,12 @@ NATIVE_JSON   := $(BUILD_DIR)/$(NATIVE_TOP).json
 NATIVE_CFG    := $(BUILD_DIR)/$(NATIVE_TOP).config
 NATIVE_BIT    := $(BUILD_DIR)/$(NATIVE_TOP).bit
 NATIVE_SVF    := $(BUILD_DIR)/$(NATIVE_TOP).svf
+CLEAN25_JSON  := $(BUILD_DIR)/$(CLEAN25_TOP).json
+CLEAN25_CFG   := $(BUILD_DIR)/$(CLEAN25_TOP).config
+CLEAN25_BIT   := $(BUILD_DIR)/$(CLEAN25_TOP).bit
+CLEAN25_SVF   := $(BUILD_DIR)/$(CLEAN25_TOP).svf
 
-.PHONY: all gen synth pnr bit bit-src bit-smoke bit-native prog prog-smoke prog-native clean
+.PHONY: all gen synth pnr bit bit-src bit-smoke bit-native bit-clean25 prog prog-smoke prog-native clean
 
 all: bit
 
@@ -65,6 +72,11 @@ bit-native: | $(BUILD_DIR)
 	$(YOSYS) -p "read_verilog $(NATIVE_SRCS); synth_ecp5 -top $(NATIVE_TOP) -json $(NATIVE_JSON) $(SYNTH_FLAGS)"
 	$(NEXTPNR) --$(DEVICE) --package $(PACKAGE) --json $(NATIVE_JSON) --lpf $(LPF) --textcfg $(NATIVE_CFG) --freq 60.000 --seed $(SEED) $(NEXTPNR_FLAGS)
 	$(ECPPACK) --compress --svf $(NATIVE_SVF) $(NATIVE_CFG) $(NATIVE_BIT)
+
+bit-clean25: | $(BUILD_DIR)
+	$(YOSYS) -p "read_verilog $(CLEAN25_SRCS); synth_ecp5 -top $(CLEAN25_TOP) -json $(CLEAN25_JSON) $(SYNTH_FLAGS)"
+	$(NEXTPNR) --$(DEVICE) --package $(PACKAGE) --json $(CLEAN25_JSON) --lpf $(LPF) --textcfg $(CLEAN25_CFG) --freq 25.000 --seed $(SEED) $(NEXTPNR_FLAGS)
+	$(ECPPACK) --compress --svf $(CLEAN25_SVF) $(CLEAN25_CFG) $(CLEAN25_BIT)
 
 prog: bit-src
 	fujprog $(BIT)

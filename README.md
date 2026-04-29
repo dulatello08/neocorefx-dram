@@ -39,12 +39,32 @@ make bit-src-strict150
 make bit-experimental166
 make replay-strict150
 make replay-experimental166
+make bit-clean25
 ```
 
 Artifacts:
 
 - `build/fpga/top_litedram_standalone.bit`
 - `build/fpga/top_litedram_standalone.svf`
+- `build/fpga/top_litedram_clean_25.bit`
+- `build/fpga/top_litedram_clean_25.svf`
+
+## Clean 25 MHz Scaffold
+
+`make bit-clean25` builds a separate, minimal LiteDRAM scaffold path:
+
+- top: `rtl/top_litedram_clean_25.v`
+- wrapper: `rtl/litedram_native_wrapper_clean.v`
+- default core: `rtl/litedram_core_stub.v`
+- system clock target: direct `clk_25mhz` (no PLL), with optional SDRAM clock inversion in ODDR
+
+This target does not depend on `configs/` or `scripts/gen_litedram.sh`.
+
+To try a real generated core later, override the core source at build time:
+
+```bash
+make bit-clean25 CLEAN25_CORE=build/litedram/gateware/litedram_core.v
+```
 
 ## Integration
 
