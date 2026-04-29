@@ -112,11 +112,75 @@ def main() -> int:
         changed = True
         print("postprocess: reset DFI control CSR to CPU/CSR mode")
 
-    # --- Patch 4: REMOVED ---
-    # With direct wires in the wrapper (no regslice/hold register), the
-    # generated core's gated mux works as intended: it presents data only
-    # when the bank machine fires wdata_ready, which is exactly when the
-    # DFI path needs it for the OFS1P3BX capture.
+    # The latch enable must be the COMBINATIONAL (pre-registered) version of
+    # the bank wdata_ready OR.  litedramcore_litedramcrossbar4 is already
+    # registered, so latching on it adds 1 cycle too many.  We inject a
+    # combinational wire that mirrors the crossbar4 source expression and
+    # use it as the latch enable.
+    #
+    # Timing chain with combinational enable:
+    #   Cycle N:   bank machine fires wdata_ready_comb=1
+    #              wdata_payload_data = correct word (user still holding)
+    #   Cycle N+1: latch captures → interface_wdata = latched data (stable)
+    #              basiclowerer registers wrdata_en
+    #   Cycle N+2: OFS1P3BX captures interface_wdata (stable) ✓
+    #              OE register captures wrdata_en ✓
+    wdata_we_latched = """always @(posedge sys_clk) begin
+    if (sys_rst) begin
+        litedramcore_litedramcore_interface_wdata_we <= 2'd0;
+    end else if (litedramcore_wdata_ready_comb) begin
+        litedramcore_litedramcore_interface_wdata_we <= litedramcore_wdata_payload_we;
+    end
+end"""
+    wdata_latched = """always @(posedge sys_clk) begin
+    if (sys_rst) begin
+        litedramcore_litedramcore_interface_wdata <= 16'd0;
+    end else if (litedramcore_wdata_ready_comb) begin
+        litedramcore_litedramcore_interface_wdata <= litedramcore_wdata_payload_data;
+    end
+end"""
+    if wdata_latched not in text:
+        wdata_we_pat = re.compile(
+            r"always @\(\*\) begin\n"
+            r"    litedramcore_litedramcore_interface_wdata_we <= 2'd0;\n"
+            r"    case \(\{.*?\}\)\n"
+            r"        1'd1: begin\n"
+            r"            litedramcore_litedramcore_interface_wdata_we <= litedramcore_wdata_payload_we;\n"
+            r"        end\n"
+            r"        default: begin\n"
+            r"            litedramcore_litedramcore_interface_wdata_we <= 1'd0;\n"
+            r"        end\n"
+            r"    endcase\n"
+            r"end",
+            re.S,
+        )
+        text_new, count = wdata_we_pat.subn(wdata_we_latched, text, count=1)
+        if count != 1:
+            print("postprocess: expected gated native wdata_we block not found", file=sys.stderr)
+            return 1
+        text = text_new
+
+        wdata_pat = re.compile(
+            r"always @\(\*\) begin\n"
+            r"    litedramcore_litedramcore_interface_wdata <= 16'd0;\n"
+            r"    case \(\{.*?\}\)\n"
+            r"        1'd1: begin\n"
+            r"            litedramcore_litedramcore_interface_wdata <= litedramcore_wdata_payload_data;\n"
+            r"        end\n"
+            r"        default: begin\n"
+            r"            litedramcore_litedramcore_interface_wdata <= 1'd0;\n"
+            r"        end\n"
+            r"    endcase\n"
+            r"end",
+            re.S,
+        )
+        text_new, count = wdata_pat.subn(wdata_latched, text, count=1)
+        if count != 1:
+            print("postprocess: expected gated native wdata block not found", file=sys.stderr)
+            return 1
+        text = text_new
+        changed = True
+        print("postprocess: replaced gated wdata mux with registered latch")
 
     # --- Patch 5: optionally override GENSDRPHY's FPGA-side read-valid delay ---
     # The SDRAM mode register CAS latency and the FPGA capture/valid pipeline are

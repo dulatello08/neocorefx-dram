@@ -12,8 +12,6 @@
 `define LITEDRAM_TEST_START_DELAY 65535
 `endif
 
-`define LITEDRAM_DEBUG_PIN_READS 1
-
 module top_litedram_standalone (
     input  wire         clk_25mhz,
     output wire [7:0]   led,
