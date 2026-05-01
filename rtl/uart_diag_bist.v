@@ -96,6 +96,8 @@ module uart_diag_bist #(
     input  wire                         bist_done,
     input  wire                         bist_fail,
     input  wire [31:0]                  error_count,
+    input  wire [31:0]                  write_cmd_count,
+    input  wire [31:0]                  read_cmd_count,
     input  wire [ADDR_WIDTH-1:0]        first_error_addr,
     input  wire [DATA_WIDTH-1:0]        first_error_got,
     input  wire [DATA_WIDTH-1:0]        first_error_expected,
@@ -104,7 +106,7 @@ module uart_diag_bist #(
     output wire                         tx
 );
 
-localparam integer MSG_LEN = 74;
+localparam integer MSG_LEN = 98;
 
 reg [31:0] period_count = 32'd0;
 reg [7:0]  msg_pos = 8'd0;
@@ -204,8 +206,32 @@ function [7:0] msg_char;
             8'd69: msg_char = "H";
             8'd70: msg_char = "=";
             8'd71: msg_char = bit_char(heartbeat);
-            8'd72: msg_char = 8'h0d;
-            8'd73: msg_char = 8'h0a;
+            8'd72: msg_char = " ";
+            8'd73: msg_char = "W";
+            8'd74: msg_char = "C";
+            8'd75: msg_char = "=";
+            8'd76: msg_char = hex_nibble(write_cmd_count[31:28]);
+            8'd77: msg_char = hex_nibble(write_cmd_count[27:24]);
+            8'd78: msg_char = hex_nibble(write_cmd_count[23:20]);
+            8'd79: msg_char = hex_nibble(write_cmd_count[19:16]);
+            8'd80: msg_char = hex_nibble(write_cmd_count[15:12]);
+            8'd81: msg_char = hex_nibble(write_cmd_count[11:8]);
+            8'd82: msg_char = hex_nibble(write_cmd_count[7:4]);
+            8'd83: msg_char = hex_nibble(write_cmd_count[3:0]);
+            8'd84: msg_char = " ";
+            8'd85: msg_char = "R";
+            8'd86: msg_char = "C";
+            8'd87: msg_char = "=";
+            8'd88: msg_char = hex_nibble(read_cmd_count[31:28]);
+            8'd89: msg_char = hex_nibble(read_cmd_count[27:24]);
+            8'd90: msg_char = hex_nibble(read_cmd_count[23:20]);
+            8'd91: msg_char = hex_nibble(read_cmd_count[19:16]);
+            8'd92: msg_char = hex_nibble(read_cmd_count[15:12]);
+            8'd93: msg_char = hex_nibble(read_cmd_count[11:8]);
+            8'd94: msg_char = hex_nibble(read_cmd_count[7:4]);
+            8'd95: msg_char = hex_nibble(read_cmd_count[3:0]);
+            8'd96: msg_char = 8'h0d;
+            8'd97: msg_char = 8'h0a;
             default: msg_char = 8'h0a;
         endcase
     end

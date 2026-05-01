@@ -22,6 +22,7 @@ localparam integer CPU_DATA_WIDTH = 32;
 localparam integer SDRAM_CLK_INVERT = 1;
 localparam integer BIST_START_DELAY_CYCLES = 24'd5000000; // ~200ms @ 25MHz
 localparam integer SIMPLE_TEST_WORDS = 64;
+localparam integer FULL_MEM_WORDS = (1 << CPU_ADDR_WIDTH);
 
 wire clk_sys = clk_25mhz;
 
@@ -163,9 +164,9 @@ assign bist_phase = 8'h00;
 litedram_test_master #(
     .ADDR_WIDTH(CPU_ADDR_WIDTH),
     .DATA_WIDTH(CPU_DATA_WIDTH),
-    .SEQ_WORDS(4096),
-    .STRESS_ITERS(2048),
-    .SOAK_LOOPS(4),
+    .SEQ_WORDS(FULL_MEM_WORDS),
+    .STRESS_ITERS(4096),
+    .SOAK_LOOPS(2),
     .SOAK_WAIT_CYCLES(12500000)
 ) u_bist (
     .clk       (user_clk),

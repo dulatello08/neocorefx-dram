@@ -107,6 +107,7 @@ def main() -> int:
     ap.add_argument("--baud", type=int, default=115200, help="UART baud rate")
     ap.add_argument("--port", default=None, help="Serial port (autodetect if omitted)")
     ap.add_argument("--seconds", type=float, default=12.0, help="Listen duration")
+    ap.add_argument("--keep-listening", action="store_true", help="Do not shorten capture window after bist_done")
     ap.add_argument("--build", action="store_true", help="Run `make bit` before programming")
     ap.add_argument("--skip-program", action="store_true", help="Do not call fujprog")
     ap.add_argument(
@@ -148,7 +149,7 @@ def main() -> int:
             if st is not None:
                 statuses.append(st)
                 print(f"[status] {st.raw}")
-                if st.bist_done:
+                if st.bist_done and not args.keep_listening:
                     # Let a few extra lines arrive for stable summary.
                     t_end = min(t_end, time.time() + 0.8)
             else:

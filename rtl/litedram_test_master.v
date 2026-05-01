@@ -48,7 +48,9 @@ module litedram_test_master #(
 );
 
 localparam integer BYTE_LANES = DATA_WIDTH / 8;
-localparam [ADDR_WIDTH-1:0] SEQ_WORDS_ADDR = SEQ_WORDS;
+localparam [31:0] FULL_RANGE_WORDS = (32'd1 << ADDR_WIDTH);
+localparam [31:0] SEQ_WORDS_32 = SEQ_WORDS[31:0];
+localparam [31:0] SEQ_WORDS_ADDR = SEQ_WORDS_32;
 
 localparam [5:0] ST_SEQ0_WR_CMD     = 6'd0;
 localparam [5:0] ST_SEQ0_WR_WAIT    = 6'd1;
@@ -87,27 +89,27 @@ localparam [3:0] PHASE_STRESS = 4'd5;
 localparam [3:0] PHASE_SOAK   = 4'd6;
 localparam [3:0] PHASE_DONE   = 4'd7;
 
-reg [5:0] state;
-reg [31:0] idx;
-reg [31:0] inner_idx;
-reg [31:0] soak_loop;
-reg [31:0] soak_wait;
-reg [31:0] stress_iter;
-reg [31:0] sample_reads;
+reg [5:0] state = ST_SEQ0_WR_CMD;
+reg [31:0] idx = 32'd0;
+reg [31:0] inner_idx = 32'd0;
+reg [31:0] soak_loop = 32'd0;
+reg [31:0] soak_wait = 32'd0;
+reg [31:0] stress_iter = 32'd0;
+reg [31:0] sample_reads = 32'd0;
 
-reg [ADDR_WIDTH-1:0] active_addr;
-reg [DATA_WIDTH-1:0] expected_data;
-reg [DATA_WIDTH-1:0] be_expected;
-reg [DATA_WIDTH-1:0] be_write_data;
-reg [BYTE_LANES-1:0] active_we;
+reg [ADDR_WIDTH-1:0] active_addr = {ADDR_WIDTH{1'b0}};
+reg [DATA_WIDTH-1:0] expected_data = {DATA_WIDTH{1'b0}};
+reg [DATA_WIDTH-1:0] be_expected = {DATA_WIDTH{1'b0}};
+reg [DATA_WIDTH-1:0] be_write_data = {DATA_WIDTH{1'b0}};
+reg [BYTE_LANES-1:0] active_we = {BYTE_LANES{1'b0}};
 
-reg cmd_pending;
-reg wdata_pending;
+reg cmd_pending = 1'b0;
+reg wdata_pending = 1'b0;
 
-reg [ADDR_WIDTH-1:0] lfsr_addr;
-reg [DATA_WIDTH-1:0] lfsr_data;
+reg [ADDR_WIDTH-1:0] lfsr_addr = {{(ADDR_WIDTH-1){1'b0}}, 1'b1};
+reg [DATA_WIDTH-1:0] lfsr_data = 32'h1ACE_B00C;
 
-reg [25:0] hb_counter;
+reg [25:0] hb_counter = 26'd0;
 
 function [ADDR_WIDTH-1:0] seq_addr0;
     input [31:0] i;
@@ -120,8 +122,12 @@ function [ADDR_WIDTH-1:0] seq_addr1;
     input [31:0] i;
     reg [ADDR_WIDTH-1:0] base;
     begin
-        base = ({ADDR_WIDTH{1'b1}} - SEQ_WORDS_ADDR);
-        seq_addr1 = base + i[ADDR_WIDTH-1:0];
+        if (SEQ_WORDS_32 >= FULL_RANGE_WORDS) begin
+            seq_addr1 = i[ADDR_WIDTH-1:0];
+        end else begin
+            base = ({ADDR_WIDTH{1'b1}} - SEQ_WORDS_ADDR[ADDR_WIDTH-1:0]);
+            seq_addr1 = base + i[ADDR_WIDTH-1:0];
+        end
     end
 endfunction
 
@@ -233,6 +239,32 @@ endfunction
 assign rdata_ready = 1'b1;
 assign heartbeat = hb_counter[25];
 assign fail = done && (error_count != 32'd0);
+
+initial begin
+    cmd_valid = 1'b0;
+    cmd_we = 1'b0;
+    cmd_addr = {ADDR_WIDTH{1'b0}};
+    wdata_valid = 1'b0;
+    wdata_data = {DATA_WIDTH{1'b0}};
+    wdata_we = {BYTE_LANES{1'b0}};
+    done = 1'b0;
+    error_count = 32'd0;
+    dbg_got = {DATA_WIDTH{1'b0}};
+    dbg_expected = {DATA_WIDTH{1'b0}};
+    dbg_err_addr = {ADDR_WIDTH{1'b0}};
+    dbg_write_cmd_count = 32'd0;
+    dbg_write_data_count = 32'd0;
+    dbg_read_cmd_count = 32'd0;
+    dbg_read_data_count = 32'd0;
+    dbg_first_read_got = {DATA_WIDTH{1'b0}};
+    dbg_first_read_expected = {DATA_WIDTH{1'b0}};
+    dbg_first_read_addr = {ADDR_WIDTH{1'b0}};
+    dbg_read_sample0 = {DATA_WIDTH{1'b0}};
+    dbg_read_sample1 = {DATA_WIDTH{1'b0}};
+    dbg_read_sample2 = {DATA_WIDTH{1'b0}};
+    dbg_read_sample3 = {DATA_WIDTH{1'b0}};
+    dbg_phase = 8'd0;
+end
 
 always @(posedge clk) begin
     if (rst) begin
