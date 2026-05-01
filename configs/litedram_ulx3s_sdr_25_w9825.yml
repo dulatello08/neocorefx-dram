@@ -27,4 +27,5 @@ write_time: 16
 user_ports:
   0:
     type: native
+    data_width: 16
     block_until_ready: false

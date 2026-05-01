@@ -20,8 +20,8 @@ except Exception as exc:  # pragma: no cover
 
 STATUS_RE = re.compile(
     r"\bI[D]?=(?P<ID>[01])\s+I[E]?=(?P<IE>[01])\s+B[D]?=(?P<BD>[01])\s+B[F]?=(?P<BF>[01])\s+"
-    r"E[C]?=(?P<EC>[0-9A-Fa-f]{4,8})\s+A=(?P<A>[0-9A-Fa-f]{4,6})\s+"
-    r"G=(?P<G>[0-9A-Fa-f]{4})\s+E=(?P<E>[0-9A-Fa-f]{4})(?:\s+H=?(?P<H>[01]))?"
+    r"P[H]?=(?P<PH>[0-9A-Fa-f]{1,2})\s+E[C]?=(?P<EC>[0-9A-Fa-f]{4,8})\s+A=(?P<A>[0-9A-Fa-f]{4,6})\s+"
+    r"G=(?P<G>[0-9A-Fa-f]{4,8})\s+E=(?P<E>[0-9A-Fa-f]{4,8})(?:\s+H=?(?P<H>[01]))?"
 )
 
 
@@ -31,6 +31,7 @@ class Status:
     init_error: int
     bist_done: int
     bist_fail: int
+    phase: int
     error_count: int
     first_addr: int
     first_got: int
@@ -66,6 +67,7 @@ def parse_status(line: str) -> Status | None:
             init_error=int(g["IE"]),
             bist_done=int(g["BD"]),
             bist_fail=int(g["BF"]),
+            phase=int(g["PH"], 16),
             error_count=int(g["EC"], 16),
             first_addr=int(g["A"], 16),
             first_got=int(g["G"], 16),
@@ -75,7 +77,6 @@ def parse_status(line: str) -> Status | None:
         )
 
     # Fallback parser for compact/legacy lines: KEY=VALUE token scan.
-    # Supports output that omits H= or shortens labels.
     tokens: dict[str, str] = {}
     for key, val in re.findall(r"([A-Z]{1,2})=([0-9A-Fa-f]+)", line):
         tokens[key] = val
@@ -89,6 +90,7 @@ def parse_status(line: str) -> Status | None:
         init_error=int(tokens["IE"], 16),
         bist_done=int(tokens["BD"], 16),
         bist_fail=int(tokens["BF"], 16),
+        phase=int(tokens.get("PH", "0"), 16),
         error_count=int(tokens["EC"], 16),
         first_addr=int(tokens["A"], 16),
         first_got=int(tokens["G"], 16),
@@ -162,11 +164,11 @@ def main() -> int:
     print(f"- Lines read: {lines_seen}")
     print(f"- Status frames: {len(statuses)}")
     print(f"- init_done={last.init_done} init_error={last.init_error}")
-    print(f"- bist_done={last.bist_done} bist_fail={last.bist_fail}")
+    print(f"- bist_done={last.bist_done} bist_fail={last.bist_fail} phase=0x{last.phase:02X}")
     print(f"- error_count=0x{last.error_count:08X}")
     print(f"- first_error_addr=0x{last.first_addr:06X}")
-    print(f"- first_error_got=0x{last.first_got:04X}")
-    print(f"- first_error_expected=0x{last.first_expected:04X}")
+    print(f"- first_error_got=0x{last.first_got:08X}")
+    print(f"- first_error_expected=0x{last.first_expected:08X}")
     if last.init_error or last.bist_fail:
         print("Verdict: BIST FAIL")
         return 2
