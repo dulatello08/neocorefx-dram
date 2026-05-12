@@ -8,15 +8,15 @@ SEED          ?= 1
 
 LITEDRAM_CFG  ?= configs/litedram_ulx3s_sdr_25_w9825.yml
 CORE_V        := build/litedram/gateware/litedram_core.v
-CLEAN25_CORE  ?= $(CORE_V)
-CLEAN25_SRCS  := rtl/litedram_test_master.v rtl/litedram_bist.v rtl/litedram_csr_init.v rtl/uart_diag_bist.v rtl/litedram_native_bridge_32to16.v rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
+CLEAN25_CORE  ?=
+CLEAN25_SRCS  = rtl/litedram_test_master.v rtl/litedram_bist.v rtl/litedram_csr_init.v rtl/uart_diag_bist.v rtl/litedram_native_bridge_32to16.v rtl/sdram_native_controller.v rtl/litedram_native_wrapper_clean.v rtl/top_litedram_clean_25.v $(CLEAN25_CORE)
 
 YOSYS         ?= yosys
 NEXTPNR       ?= nextpnr-ecp5
 ECPPACK       ?= ecppack
-SYNTH_FLAGS   ?= -noabc9 -retime
+SYNTH_FLAGS   ?= -noabc9
 NEXTPNR_FLAGS ?= --tmg-ripup
-RTL_DEFINES   ?=
+RTL_DEFINES   ?= -DUSE_CUSTOM_SDRAM
 
 JSON          := $(BUILD_DIR)/$(TOP).json
 CFG           := $(BUILD_DIR)/$(TOP).config

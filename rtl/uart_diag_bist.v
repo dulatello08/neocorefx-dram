@@ -98,15 +98,29 @@ module uart_diag_bist #(
     input  wire [31:0]                  error_count,
     input  wire [31:0]                  write_cmd_count,
     input  wire [31:0]                  read_cmd_count,
+    input  wire [31:0]                  bridge_cmd_count,
+    input  wire [31:0]                  bridge_wdata_count,
+    input  wire [31:0]                  bridge_rdata_count,
+    input  wire [31:0]                  bridge_cmd_valid_count,
+    input  wire [31:0]                  bridge_wdata_valid_count,
+    input  wire [31:0]                  bridge_wdata_ready_count,
+    input  wire [3:0]                   bridge_state,
+    input  wire                         core_init_done,
+    input  wire                         core_cmd_ready,
+    input  wire                         core_wdata_ready,
     input  wire [ADDR_WIDTH-1:0]        first_error_addr,
     input  wire [DATA_WIDTH-1:0]        first_error_got,
     input  wire [DATA_WIDTH-1:0]        first_error_expected,
+    input  wire [DATA_WIDTH-1:0]        read_sample0,
+    input  wire [DATA_WIDTH-1:0]        read_sample1,
+    input  wire [DATA_WIDTH-1:0]        read_sample2,
+    input  wire [DATA_WIDTH-1:0]        read_sample3,
     input  wire [7:0]                   phase,
     input  wire                         heartbeat,
     output wire                         tx
 );
 
-localparam integer MSG_LEN = 98;
+localparam integer MSG_LEN = 238;
 
 reg [31:0] period_count = 32'd0;
 reg [7:0]  msg_pos = 8'd0;
@@ -127,6 +141,23 @@ function [7:0] bit_char;
     input value;
     begin
         bit_char = value ? "1" : "0";
+    end
+endfunction
+
+function [7:0] hex_word_char;
+    input [DATA_WIDTH-1:0] value;
+    input [2:0] digit;
+    begin
+        case (digit)
+            3'd0: hex_word_char = hex_nibble(value[31:28]);
+            3'd1: hex_word_char = hex_nibble(value[27:24]);
+            3'd2: hex_word_char = hex_nibble(value[23:20]);
+            3'd3: hex_word_char = hex_nibble(value[19:16]);
+            3'd4: hex_word_char = hex_nibble(value[15:12]);
+            3'd5: hex_word_char = hex_nibble(value[11:8]);
+            3'd6: hex_word_char = hex_nibble(value[7:4]);
+            default: hex_word_char = hex_nibble(value[3:0]);
+        endcase
     end
 endfunction
 
@@ -230,8 +261,148 @@ function [7:0] msg_char;
             8'd93: msg_char = hex_nibble(read_cmd_count[11:8]);
             8'd94: msg_char = hex_nibble(read_cmd_count[7:4]);
             8'd95: msg_char = hex_nibble(read_cmd_count[3:0]);
-            8'd96: msg_char = 8'h0d;
-            8'd97: msg_char = 8'h0a;
+            8'd96: msg_char = " ";
+            8'd97: msg_char = "B";
+            8'd98: msg_char = "C";
+            8'd99: msg_char = "=";
+            8'd100: msg_char = hex_nibble(bridge_cmd_count[31:28]);
+            8'd101: msg_char = hex_nibble(bridge_cmd_count[27:24]);
+            8'd102: msg_char = hex_nibble(bridge_cmd_count[23:20]);
+            8'd103: msg_char = hex_nibble(bridge_cmd_count[19:16]);
+            8'd104: msg_char = hex_nibble(bridge_cmd_count[15:12]);
+            8'd105: msg_char = hex_nibble(bridge_cmd_count[11:8]);
+            8'd106: msg_char = hex_nibble(bridge_cmd_count[7:4]);
+            8'd107: msg_char = hex_nibble(bridge_cmd_count[3:0]);
+            8'd108: msg_char = " ";
+            8'd109: msg_char = "B";
+            8'd110: msg_char = "W";
+            8'd111: msg_char = "=";
+            8'd112: msg_char = hex_nibble(bridge_wdata_count[31:28]);
+            8'd113: msg_char = hex_nibble(bridge_wdata_count[27:24]);
+            8'd114: msg_char = hex_nibble(bridge_wdata_count[23:20]);
+            8'd115: msg_char = hex_nibble(bridge_wdata_count[19:16]);
+            8'd116: msg_char = hex_nibble(bridge_wdata_count[15:12]);
+            8'd117: msg_char = hex_nibble(bridge_wdata_count[11:8]);
+            8'd118: msg_char = hex_nibble(bridge_wdata_count[7:4]);
+            8'd119: msg_char = hex_nibble(bridge_wdata_count[3:0]);
+            8'd120: msg_char = " ";
+            8'd121: msg_char = "B";
+            8'd122: msg_char = "R";
+            8'd123: msg_char = "=";
+            8'd124: msg_char = hex_nibble(bridge_rdata_count[31:28]);
+            8'd125: msg_char = hex_nibble(bridge_rdata_count[27:24]);
+            8'd126: msg_char = hex_nibble(bridge_rdata_count[23:20]);
+            8'd127: msg_char = hex_nibble(bridge_rdata_count[19:16]);
+            8'd128: msg_char = hex_nibble(bridge_rdata_count[15:12]);
+            8'd129: msg_char = hex_nibble(bridge_rdata_count[11:8]);
+            8'd130: msg_char = hex_nibble(bridge_rdata_count[7:4]);
+            8'd131: msg_char = hex_nibble(bridge_rdata_count[3:0]);
+            8'd132: msg_char = " ";
+            8'd133: msg_char = "B";
+            8'd134: msg_char = "S";
+            8'd135: msg_char = "=";
+            8'd136: msg_char = hex_nibble(bridge_state);
+            8'd137: msg_char = " ";
+            8'd138: msg_char = "C";
+            8'd139: msg_char = "R";
+            8'd140: msg_char = "=";
+            8'd141: msg_char = bit_char(core_cmd_ready);
+            8'd142: msg_char = " ";
+            8'd143: msg_char = "W";
+            8'd144: msg_char = "R";
+            8'd145: msg_char = "=";
+            8'd146: msg_char = bit_char(core_wdata_ready);
+            8'd147: msg_char = " ";
+            8'd148: msg_char = "C";
+            8'd149: msg_char = "V";
+            8'd150: msg_char = "=";
+            8'd151: msg_char = hex_nibble(bridge_cmd_valid_count[31:28]);
+            8'd152: msg_char = hex_nibble(bridge_cmd_valid_count[27:24]);
+            8'd153: msg_char = hex_nibble(bridge_cmd_valid_count[23:20]);
+            8'd154: msg_char = hex_nibble(bridge_cmd_valid_count[19:16]);
+            8'd155: msg_char = hex_nibble(bridge_cmd_valid_count[15:12]);
+            8'd156: msg_char = hex_nibble(bridge_cmd_valid_count[11:8]);
+            8'd157: msg_char = hex_nibble(bridge_cmd_valid_count[7:4]);
+            8'd158: msg_char = hex_nibble(bridge_cmd_valid_count[3:0]);
+            8'd159: msg_char = " ";
+            8'd160: msg_char = "W";
+            8'd161: msg_char = "V";
+            8'd162: msg_char = "=";
+            8'd163: msg_char = hex_nibble(bridge_wdata_valid_count[31:28]);
+            8'd164: msg_char = hex_nibble(bridge_wdata_valid_count[27:24]);
+            8'd165: msg_char = hex_nibble(bridge_wdata_valid_count[23:20]);
+            8'd166: msg_char = hex_nibble(bridge_wdata_valid_count[19:16]);
+            8'd167: msg_char = hex_nibble(bridge_wdata_valid_count[15:12]);
+            8'd168: msg_char = hex_nibble(bridge_wdata_valid_count[11:8]);
+            8'd169: msg_char = hex_nibble(bridge_wdata_valid_count[7:4]);
+            8'd170: msg_char = hex_nibble(bridge_wdata_valid_count[3:0]);
+            8'd171: msg_char = " ";
+            8'd172: msg_char = "W";
+            8'd173: msg_char = "Y";
+            8'd174: msg_char = "=";
+            8'd175: msg_char = hex_nibble(bridge_wdata_ready_count[31:28]);
+            8'd176: msg_char = hex_nibble(bridge_wdata_ready_count[27:24]);
+            8'd177: msg_char = hex_nibble(bridge_wdata_ready_count[23:20]);
+            8'd178: msg_char = hex_nibble(bridge_wdata_ready_count[19:16]);
+            8'd179: msg_char = hex_nibble(bridge_wdata_ready_count[15:12]);
+            8'd180: msg_char = hex_nibble(bridge_wdata_ready_count[11:8]);
+            8'd181: msg_char = hex_nibble(bridge_wdata_ready_count[7:4]);
+            8'd182: msg_char = hex_nibble(bridge_wdata_ready_count[3:0]);
+            8'd183: msg_char = " ";
+            8'd184: msg_char = "G";
+            8'd185: msg_char = "D";
+            8'd186: msg_char = "=";
+            8'd187: msg_char = bit_char(core_init_done);
+            8'd188: msg_char = " ";
+            8'd189: msg_char = "S";
+            8'd190: msg_char = "0";
+            8'd191: msg_char = "=";
+            8'd192: msg_char = hex_word_char(read_sample0, 3'd0);
+            8'd193: msg_char = hex_word_char(read_sample0, 3'd1);
+            8'd194: msg_char = hex_word_char(read_sample0, 3'd2);
+            8'd195: msg_char = hex_word_char(read_sample0, 3'd3);
+            8'd196: msg_char = hex_word_char(read_sample0, 3'd4);
+            8'd197: msg_char = hex_word_char(read_sample0, 3'd5);
+            8'd198: msg_char = hex_word_char(read_sample0, 3'd6);
+            8'd199: msg_char = hex_word_char(read_sample0, 3'd7);
+            8'd200: msg_char = " ";
+            8'd201: msg_char = "S";
+            8'd202: msg_char = "1";
+            8'd203: msg_char = "=";
+            8'd204: msg_char = hex_word_char(read_sample1, 3'd0);
+            8'd205: msg_char = hex_word_char(read_sample1, 3'd1);
+            8'd206: msg_char = hex_word_char(read_sample1, 3'd2);
+            8'd207: msg_char = hex_word_char(read_sample1, 3'd3);
+            8'd208: msg_char = hex_word_char(read_sample1, 3'd4);
+            8'd209: msg_char = hex_word_char(read_sample1, 3'd5);
+            8'd210: msg_char = hex_word_char(read_sample1, 3'd6);
+            8'd211: msg_char = hex_word_char(read_sample1, 3'd7);
+            8'd212: msg_char = " ";
+            8'd213: msg_char = "S";
+            8'd214: msg_char = "2";
+            8'd215: msg_char = "=";
+            8'd216: msg_char = hex_word_char(read_sample2, 3'd0);
+            8'd217: msg_char = hex_word_char(read_sample2, 3'd1);
+            8'd218: msg_char = hex_word_char(read_sample2, 3'd2);
+            8'd219: msg_char = hex_word_char(read_sample2, 3'd3);
+            8'd220: msg_char = hex_word_char(read_sample2, 3'd4);
+            8'd221: msg_char = hex_word_char(read_sample2, 3'd5);
+            8'd222: msg_char = hex_word_char(read_sample2, 3'd6);
+            8'd223: msg_char = hex_word_char(read_sample2, 3'd7);
+            8'd224: msg_char = " ";
+            8'd225: msg_char = "S";
+            8'd226: msg_char = "3";
+            8'd227: msg_char = "=";
+            8'd228: msg_char = hex_word_char(read_sample3, 3'd0);
+            8'd229: msg_char = hex_word_char(read_sample3, 3'd1);
+            8'd230: msg_char = hex_word_char(read_sample3, 3'd2);
+            8'd231: msg_char = hex_word_char(read_sample3, 3'd3);
+            8'd232: msg_char = hex_word_char(read_sample3, 3'd4);
+            8'd233: msg_char = hex_word_char(read_sample3, 3'd5);
+            8'd234: msg_char = hex_word_char(read_sample3, 3'd6);
+            8'd235: msg_char = hex_word_char(read_sample3, 3'd7);
+            8'd236: msg_char = 8'h0d;
+            8'd237: msg_char = 8'h0a;
             default: msg_char = 8'h0a;
         endcase
     end

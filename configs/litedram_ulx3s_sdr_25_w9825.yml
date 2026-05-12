@@ -10,9 +10,9 @@ sdram_module: W9825G6KH6
 sdram_module_nb: 2
 sdram_rank_nb: 1
 sdram_phy: GENSDRPHY
-sdram_phy_cl: 2
-sdram_phy_read_latency: 5
-sdram_phy_write_latency: 1
+sdram_phy_cl: 3
+sdram_phy_read_latency: 4
+sdram_phy_write_latency: 0
 
 input_clk_freq: 25e6
 sys_clk_freq: 25e6
@@ -27,5 +27,5 @@ write_time: 16
 user_ports:
   0:
     type: native
-    data_width: 16
+    data_width: 32
     block_until_ready: false

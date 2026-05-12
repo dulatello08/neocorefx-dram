@@ -18,6 +18,9 @@ module litedram_csr_init #(
     output reg         done,
     output reg         error,
     output wire [15:0] debug_read_data,
+    output reg  [15:0] debug_error_read_data,
+    output reg  [15:0] debug_error_expected,
+    output reg  [2:0]  debug_error_bl_sel,
 
     output reg  [29:0] wb_adr,
     output wire [1:0]  wb_bte,
@@ -53,80 +56,93 @@ localparam [7:0] DFII_COMMAND_RAS = 8'h08;
 localparam [7:0] DFII_COMMAND_WREN = 8'h10;
 localparam [7:0] DFII_COMMAND_RDEN = 8'h20;
 
-localparam [12:0] SDR_MODE_REGISTER = {6'd0, CAS_LATENCY[2:0], 1'b0, 3'b000};
-localparam [12:0] SDR_MODE_REGISTER_DLL_RESET = SDR_MODE_REGISTER | 13'h100;
+`ifdef SDRAM_SINGLE_WRITE_MODE
+localparam [12:0] SDR_WRITE_MODE = 13'h0200;
+`else
+localparam [12:0] SDR_WRITE_MODE = 13'h0000;
+`endif
+localparam [12:0] SDR_MODE_REGISTER = {6'd0, CAS_LATENCY[2:0], 1'b0, 3'b000} | SDR_WRITE_MODE;
+localparam [12:0] SDR_MODE_REGISTER_DLL_RESET = SDR_MODE_REGISTER;
 localparam [15:0] DFI_BIST_PATTERN = 16'hA5A5;
+localparam [2:0] DFI_BIST_COMPARE_SEL_BITS = DFI_BIST_COMPARE_SEL;
+localparam integer INIT_AUTO_REFRESH_CYCLES = 8;
 
-localparam [5:0]
-    ST_CONTROL        = 6'd0,
-    ST_WAIT_POWERUP   = 6'd1,
-    ST_PRE1_ADDR      = 6'd2,
-    ST_PRE1_BA        = 6'd3,
-    ST_PRE1_CMD       = 6'd4,
-    ST_PRE1_ISSUE     = 6'd5,
-    ST_WAIT_PRE1      = 6'd6,
-    ST_MRS_RST_ADDR   = 6'd7,
-    ST_MRS_RST_BA     = 6'd8,
-    ST_MRS_RST_CMD    = 6'd9,
-    ST_MRS_RST_ISSUE  = 6'd10,
-    ST_WAIT_MRS_RST   = 6'd11,
-    ST_PRE2_ADDR      = 6'd12,
-    ST_PRE2_CMD       = 6'd13,
-    ST_PRE2_ISSUE     = 6'd14,
-    ST_WAIT_PRE2      = 6'd15,
-    ST_REF1_ADDR      = 6'd16,
-    ST_REF1_CMD       = 6'd17,
-    ST_REF1_ISSUE     = 6'd18,
-    ST_WAIT_REF1      = 6'd19,
-    ST_REF2_CMD       = 6'd20,
-    ST_REF2_ISSUE     = 6'd21,
-    ST_WAIT_REF2      = 6'd22,
-    ST_MRS_ADDR       = 6'd23,
-    ST_MRS_CMD        = 6'd24,
-    ST_MRS_ISSUE      = 6'd25,
-    ST_WAIT_MRS       = 6'd26,
-    ST_SELECT         = 6'd27,
-    ST_INIT_DONE      = 6'd28,
-    ST_DONE           = 6'd29,
-    ST_BIST_SET_MRS_ADDR  = 6'd30,
-    ST_BIST_SET_MRS_CMD   = 6'd31,
-    ST_BIST_SET_MRS_ISSUE = 6'd32,
-    ST_WAIT_BIST_SET_MRS  = 6'd33,
-    ST_BIST_ACT_ADDR      = 6'd34,
-    ST_BIST_ACT_BA        = 6'd35,
-    ST_BIST_ACT_CMD       = 6'd36,
-    ST_BIST_ACT_ISSUE     = 6'd37,
-    ST_WAIT_BIST_ACT      = 6'd38,
-    ST_BIST_WRDATA        = 6'd39,
-    ST_BIST_WR_ADDR       = 6'd40,
-    ST_BIST_WR_CMD        = 6'd41,
-    ST_BIST_WR_ISSUE      = 6'd42,
-    ST_WAIT_BIST_WR       = 6'd43,
-    ST_BIST_PRE_ADDR      = 6'd44,
-    ST_BIST_PRE_CMD       = 6'd45,
-    ST_BIST_PRE_ISSUE     = 6'd46,
-    ST_WAIT_BIST_PRE      = 6'd47,
-    ST_BIST_RACT_ADDR     = 6'd48,
-    ST_BIST_RACT_BA       = 6'd49,
-    ST_BIST_RACT_CMD      = 6'd50,
-    ST_BIST_RACT_ISSUE    = 6'd51,
-    ST_WAIT_BIST_RACT     = 6'd52,
-    ST_BIST_RD_ADDR       = 6'd53,
-    ST_BIST_RD_CMD        = 6'd54,
-    ST_BIST_RD_ISSUE      = 6'd55,
-    ST_WAIT_BIST_RD       = 6'd56,
-    ST_BIST_RDDATA        = 6'd57,
-    ST_BIST_CHECK         = 6'd58,
-    ST_BIST_BST_CMD       = 6'd59,
-    ST_BIST_BST_ISSUE     = 6'd60,
-    ST_WAIT_BIST_BST      = 6'd61,
-    ST_BIST_NEXT_BL       = 6'd62;
+localparam [6:0]
+    ST_CONTROL        = 7'd0,
+    ST_WAIT_POWERUP   = 7'd1,
+    ST_PRE1_ADDR      = 7'd2,
+    ST_PRE1_BA        = 7'd3,
+    ST_PRE1_CMD       = 7'd4,
+    ST_PRE1_ISSUE     = 7'd5,
+    ST_WAIT_PRE1      = 7'd6,
+    ST_MRS_RST_ADDR   = 7'd7,
+    ST_MRS_RST_BA     = 7'd8,
+    ST_MRS_RST_CMD    = 7'd9,
+    ST_MRS_RST_ISSUE  = 7'd10,
+    ST_WAIT_MRS_RST   = 7'd11,
+    ST_PRE2_ADDR      = 7'd12,
+    ST_PRE2_CMD       = 7'd13,
+    ST_PRE2_ISSUE     = 7'd14,
+    ST_WAIT_PRE2      = 7'd15,
+    ST_REF1_ADDR      = 7'd16,
+    ST_REF1_CMD       = 7'd17,
+    ST_REF1_ISSUE     = 7'd18,
+    ST_WAIT_REF1      = 7'd19,
+    ST_REF2_CMD       = 7'd20,
+    ST_REF2_ISSUE     = 7'd21,
+    ST_WAIT_REF2      = 7'd22,
+    ST_MRS_ADDR       = 7'd23,
+    ST_MRS_CMD        = 7'd24,
+    ST_MRS_ISSUE      = 7'd25,
+    ST_WAIT_MRS       = 7'd26,
+    ST_SELECT         = 7'd27,
+    ST_INIT_DONE      = 7'd28,
+    ST_DONE           = 7'd29,
+    ST_BIST_SET_MRS_ADDR  = 7'd30,
+    ST_BIST_SET_MRS_CMD   = 7'd31,
+    ST_BIST_SET_MRS_ISSUE = 7'd32,
+    ST_WAIT_BIST_SET_MRS  = 7'd33,
+    ST_BIST_ACT_ADDR      = 7'd34,
+    ST_BIST_ACT_BA        = 7'd35,
+    ST_BIST_ACT_CMD       = 7'd36,
+    ST_BIST_ACT_ISSUE     = 7'd37,
+    ST_WAIT_BIST_ACT      = 7'd38,
+    ST_BIST_WRDATA        = 7'd39,
+    ST_BIST_WR_ADDR       = 7'd40,
+    ST_BIST_WR_CMD        = 7'd41,
+    ST_BIST_WR_ISSUE      = 7'd42,
+    ST_WAIT_BIST_WR       = 7'd43,
+    ST_BIST_PRE_ADDR      = 7'd44,
+    ST_BIST_PRE_CMD       = 7'd45,
+    ST_BIST_PRE_ISSUE     = 7'd46,
+    ST_WAIT_BIST_PRE      = 7'd47,
+    ST_BIST_RACT_ADDR     = 7'd48,
+    ST_BIST_RACT_BA       = 7'd49,
+    ST_BIST_RACT_CMD      = 7'd50,
+    ST_BIST_RACT_ISSUE    = 7'd51,
+    ST_WAIT_BIST_RACT     = 7'd52,
+    ST_BIST_RD_ADDR       = 7'd53,
+    ST_BIST_RD_CMD        = 7'd54,
+    ST_BIST_RD_ISSUE      = 7'd55,
+    ST_WAIT_BIST_RD       = 7'd56,
+    ST_BIST_RDDATA        = 7'd57,
+    ST_BIST_CHECK_WAIT    = 7'd58,
+    ST_BIST_CHECK         = 7'd59,
+    ST_BIST_BST_CMD       = 7'd60,
+    ST_BIST_BST_ISSUE     = 7'd61,
+    ST_WAIT_BIST_BST      = 7'd62,
+    ST_BIST_NEXT_BL       = 7'd63,
+    ST_RESTORE_MRS_ADDR   = 7'd64,
+    ST_RESTORE_MRS_CMD    = 7'd65,
+    ST_RESTORE_MRS_ISSUE  = 7'd66,
+    ST_WAIT_RESTORE_MRS   = 7'd67;
 
-reg [5:0]  state = ST_CONTROL;
-reg [5:0]  after_write_state = ST_CONTROL;
+reg [6:0]  state = ST_CONTROL;
+reg [6:0]  after_write_state = ST_CONTROL;
 reg [31:0] after_write_delay = 32'd0;
 reg [31:0] delay_count = 32'd0;
 reg [31:0] last_read_data = 32'd0;
+reg [3:0]  init_refresh_count = 4'd0;
 reg [2:0]  bist_bl_sel = 3'd0;
 reg [3:0]  bist_col = 4'd0;
 reg        bist_fill_done = 1'b0;
@@ -148,7 +164,7 @@ endfunction
 function [12:0] bist_mode_register;
     input [2:0] sel;
     begin
-        bist_mode_register = {6'd0, CAS_LATENCY[2:0], 1'b0, bist_bl_code(sel)};
+        bist_mode_register = {6'd0, CAS_LATENCY[2:0], 1'b0, bist_bl_code(sel)} | SDR_WRITE_MODE;
     end
 endfunction
 
@@ -192,7 +208,7 @@ assign debug_read_data = last_read_data[15:0];
 task start_write;
     input [29:0] addr;
     input [31:0] data;
-    input [5:0]  next_state;
+    input [6:0]  next_state;
     input [31:0] next_delay;
     begin
         wb_adr            <= addr;
@@ -207,7 +223,7 @@ endtask
 
 task start_read;
     input [29:0] addr;
-    input [5:0]  next_state;
+    input [6:0]  next_state;
     input [31:0] next_delay;
     begin
         wb_adr            <= addr;
@@ -234,6 +250,10 @@ always @(posedge clk) begin
         wb_stb            <= 1'b0;
         wb_we             <= 1'b0;
         last_read_data    <= 32'd0;
+        debug_error_read_data <= 16'd0;
+        debug_error_expected  <= 16'd0;
+        debug_error_bl_sel    <= 3'd0;
+        init_refresh_count <= 4'd0;
         bist_bl_sel       <= 3'd0;
         bist_col          <= 4'd0;
         bist_fill_done    <= 1'b0;
@@ -276,13 +296,15 @@ always @(posedge clk) begin
 
                 ST_WAIT_PRE1: begin
                     if (delay_count == 32'd0) begin
+                        init_refresh_count <= 4'd0;
                         state <= ST_REF1_ADDR;
                     end else begin
                         delay_count <= delay_count - 1'b1;
                     end
                 end
 
-                // First MRS after power-up must set A8=1 to reset the SDRAM DLL.
+                // SDR mode register reserved bits must remain low; this state is
+                // retained only so older builds do not need enum renumbering.
                 ST_MRS_RST_ADDR:  start_write(CSR_SDRAM_DFII_PI0_ADDRESS, {19'd0, SDR_MODE_REGISTER_DLL_RESET}, ST_MRS_RST_BA, 32'd0);
                 ST_MRS_RST_BA:    start_write(CSR_SDRAM_DFII_PI0_BA,      32'h00000000, ST_MRS_RST_CMD, 32'd0);
                 ST_MRS_RST_CMD:   start_write(CSR_SDRAM_DFII_PI0_COMMAND, DFII_COMMAND_RAS | DFII_COMMAND_CAS | DFII_COMMAND_WE | DFII_COMMAND_CS, ST_MRS_RST_ISSUE, 32'd0);
@@ -314,7 +336,12 @@ always @(posedge clk) begin
 
                 ST_WAIT_REF1: begin
                     if (delay_count == 32'd0) begin
-                        state <= ST_REF2_CMD;
+                        if (init_refresh_count == (INIT_AUTO_REFRESH_CYCLES - 1)) begin
+                            state <= ST_MRS_ADDR;
+                        end else begin
+                            init_refresh_count <= init_refresh_count + 1'b1;
+                            state <= ST_REF1_CMD;
+                        end
                     end else begin
                         delay_count <= delay_count - 1'b1;
                     end
@@ -449,14 +476,23 @@ always @(posedge clk) begin
                     end
                 end
 
-                ST_BIST_RDDATA: start_read(CSR_SDRAM_DFII_PI0_RDDATA, ST_BIST_CHECK, 32'd0);
+                ST_BIST_RDDATA: start_read(CSR_SDRAM_DFII_PI0_RDDATA, ST_BIST_CHECK_WAIT, 32'd0);
+
+                ST_BIST_CHECK_WAIT: begin
+                    state <= ST_BIST_CHECK;
+                end
 
                 ST_BIST_CHECK: begin
                     if (DFI_BIST_COMPARE &&
-                        ((DFI_BIST_COMPARE_SEL == 7) || (bist_bl_sel == DFI_BIST_COMPARE_SEL[2:0])) &&
+                        ((DFI_BIST_COMPARE_SEL == 7) || (bist_bl_sel == DFI_BIST_COMPARE_SEL_BITS)) &&
                         (bist_bl_sel != 3'd4) &&
                         (last_read_data[15:0] != bist_pattern(bist_expected_col(bist_bl_sel)))) begin
                         error <= 1'b1;
+                        if (!error) begin
+                            debug_error_read_data <= last_read_data[15:0];
+                            debug_error_expected  <= bist_pattern(bist_expected_col(bist_bl_sel));
+                            debug_error_bl_sel    <= bist_bl_sel;
+                        end
                     end
 
                     if (bist_bl_sel == 3'd4) begin
@@ -481,17 +517,31 @@ always @(posedge clk) begin
 
                 ST_BIST_NEXT_BL: begin
                     if (bist_bl_sel == 3'd4) begin
-                        state <= ST_SELECT;
+                        state <= ST_RESTORE_MRS_ADDR;
                     end else begin
                         bist_bl_sel <= bist_bl_sel + 1'b1;
                         state <= ST_BIST_SET_MRS_ADDR;
                     end
                 end
 
-                // Return DFI control to normal hardware mode with CKE asserted.
+                ST_RESTORE_MRS_ADDR:  start_write(CSR_SDRAM_DFII_PI0_ADDRESS, {19'd0, SDR_MODE_REGISTER}, ST_RESTORE_MRS_CMD, 32'd0);
+                ST_RESTORE_MRS_CMD:   start_write(CSR_SDRAM_DFII_PI0_COMMAND, DFII_COMMAND_RAS | DFII_COMMAND_CAS | DFII_COMMAND_WE | DFII_COMMAND_CS, ST_RESTORE_MRS_ISSUE, 32'd0);
+                ST_RESTORE_MRS_ISSUE: start_write(CSR_SDRAM_DFII_PI0_ISSUE,   32'h00000001, ST_WAIT_RESTORE_MRS, T_MRD_CYCLES[31:0]);
+
+                ST_WAIT_RESTORE_MRS: begin
+                    if (delay_count == 32'd0) begin
+                        state <= ST_SELECT;
+                    end else begin
+                        delay_count <= delay_count - 1'b1;
+                    end
+                end
+
+                // Return DFI control to normal hardware mode. In hardware mode,
+                // the controller owns CKE/ODT/reset_n; the CSR bits are only
+                // meaningful while software control is selected.
                 ST_SELECT:    start_write(
                                   CSR_SDRAM_DFII_CONTROL,
-                                  DFII_CONTROL_CKE | DFII_CONTROL_ODT | DFII_CONTROL_RESET_N,
+                                  DFII_CONTROL_SEL,
                                   ST_INIT_DONE,
                                   32'd16
                               );

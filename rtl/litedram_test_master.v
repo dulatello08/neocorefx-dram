@@ -4,6 +4,8 @@ module litedram_test_master #(
     parameter integer ADDR_WIDTH = 23,
     parameter integer DATA_WIDTH = 32,
     parameter integer SEQ_WORDS = 4096,
+    parameter integer BURST_LEN = 8,
+    parameter integer BURST_WINDOWS = 2048,
     parameter integer STRESS_ITERS = 2048,
     parameter integer SOAK_LOOPS = 4,
     parameter integer SOAK_WAIT_CYCLES = 12500000
@@ -48,6 +50,7 @@ module litedram_test_master #(
 );
 
 localparam integer BYTE_LANES = DATA_WIDTH / 8;
+localparam integer DATA_LFSR_TAP = (DATA_WIDTH > 21) ? 21 : (DATA_WIDTH - 2);
 localparam [31:0] FULL_RANGE_WORDS = (32'd1 << ADDR_WIDTH);
 localparam [31:0] SEQ_WORDS_32 = SEQ_WORDS[31:0];
 localparam [31:0] SEQ_WORDS_ADDR = SEQ_WORDS_32;
@@ -60,34 +63,39 @@ localparam [5:0] ST_SEQ1_WR_CMD     = 6'd4;
 localparam [5:0] ST_SEQ1_WR_WAIT    = 6'd5;
 localparam [5:0] ST_SEQ1_RD_CMD     = 6'd6;
 localparam [5:0] ST_SEQ1_RD_WAIT    = 6'd7;
-localparam [5:0] ST_ALIAS_WR_CMD    = 6'd8;
-localparam [5:0] ST_ALIAS_WR_WAIT   = 6'd9;
-localparam [5:0] ST_ALIAS_RD_CMD    = 6'd10;
-localparam [5:0] ST_ALIAS_RD_WAIT   = 6'd11;
-localparam [5:0] ST_BE_BASE_WR_CMD  = 6'd12;
-localparam [5:0] ST_BE_BASE_WR_WAIT = 6'd13;
-localparam [5:0] ST_BE_SUB_WR_CMD   = 6'd14;
-localparam [5:0] ST_BE_SUB_WR_WAIT  = 6'd15;
-localparam [5:0] ST_BE_RD_CMD       = 6'd16;
-localparam [5:0] ST_BE_RD_WAIT      = 6'd17;
-localparam [5:0] ST_STRESS_WR_CMD   = 6'd18;
-localparam [5:0] ST_STRESS_WR_WAIT  = 6'd19;
-localparam [5:0] ST_STRESS_RD_CMD   = 6'd20;
-localparam [5:0] ST_STRESS_RD_WAIT  = 6'd21;
-localparam [5:0] ST_SOAK_PREP_WR_CMD  = 6'd22;
-localparam [5:0] ST_SOAK_PREP_WR_WAIT = 6'd23;
-localparam [5:0] ST_SOAK_WAIT         = 6'd24;
-localparam [5:0] ST_SOAK_RD_CMD       = 6'd25;
-localparam [5:0] ST_SOAK_RD_WAIT      = 6'd26;
-localparam [5:0] ST_DONE              = 6'd27;
+localparam [5:0] ST_BURST_WR_CMD    = 6'd8;
+localparam [5:0] ST_BURST_WR_WAIT   = 6'd9;
+localparam [5:0] ST_BURST_RD_CMD    = 6'd10;
+localparam [5:0] ST_BURST_RD_WAIT   = 6'd11;
+localparam [5:0] ST_ALIAS_WR_CMD    = 6'd12;
+localparam [5:0] ST_ALIAS_WR_WAIT   = 6'd13;
+localparam [5:0] ST_ALIAS_RD_CMD    = 6'd14;
+localparam [5:0] ST_ALIAS_RD_WAIT   = 6'd15;
+localparam [5:0] ST_BE_BASE_WR_CMD  = 6'd16;
+localparam [5:0] ST_BE_BASE_WR_WAIT = 6'd17;
+localparam [5:0] ST_BE_SUB_WR_CMD   = 6'd18;
+localparam [5:0] ST_BE_SUB_WR_WAIT  = 6'd19;
+localparam [5:0] ST_BE_RD_CMD       = 6'd20;
+localparam [5:0] ST_BE_RD_WAIT      = 6'd21;
+localparam [5:0] ST_STRESS_WR_CMD   = 6'd22;
+localparam [5:0] ST_STRESS_WR_WAIT  = 6'd23;
+localparam [5:0] ST_STRESS_RD_CMD   = 6'd24;
+localparam [5:0] ST_STRESS_RD_WAIT  = 6'd25;
+localparam [5:0] ST_SOAK_PREP_WR_CMD  = 6'd26;
+localparam [5:0] ST_SOAK_PREP_WR_WAIT = 6'd27;
+localparam [5:0] ST_SOAK_WAIT         = 6'd28;
+localparam [5:0] ST_SOAK_RD_CMD       = 6'd29;
+localparam [5:0] ST_SOAK_RD_WAIT      = 6'd30;
+localparam [5:0] ST_DONE              = 6'd31;
 
 localparam [3:0] PHASE_SEQ0   = 4'd1;
 localparam [3:0] PHASE_SEQ1   = 4'd2;
-localparam [3:0] PHASE_ALIAS  = 4'd3;
-localparam [3:0] PHASE_BE     = 4'd4;
-localparam [3:0] PHASE_STRESS = 4'd5;
-localparam [3:0] PHASE_SOAK   = 4'd6;
-localparam [3:0] PHASE_DONE   = 4'd7;
+localparam [3:0] PHASE_BURST  = 4'd3;
+localparam [3:0] PHASE_ALIAS  = 4'd4;
+localparam [3:0] PHASE_BE     = 4'd5;
+localparam [3:0] PHASE_STRESS = 4'd6;
+localparam [3:0] PHASE_SOAK   = 4'd7;
+localparam [3:0] PHASE_DONE   = 4'd8;
 
 reg [5:0] state = ST_SEQ0_WR_CMD;
 reg [31:0] idx = 32'd0;
@@ -96,6 +104,9 @@ reg [31:0] soak_loop = 32'd0;
 reg [31:0] soak_wait = 32'd0;
 reg [31:0] stress_iter = 32'd0;
 reg [31:0] sample_reads = 32'd0;
+reg [31:0] burst_window = 32'd0;
+reg [31:0] burst_word = 32'd0;
+reg [ADDR_WIDTH-1:0] burst_base = {ADDR_WIDTH{1'b0}};
 
 reg [ADDR_WIDTH-1:0] active_addr = {ADDR_WIDTH{1'b0}};
 reg [DATA_WIDTH-1:0] expected_data = {DATA_WIDTH{1'b0}};
@@ -128,6 +139,22 @@ function [ADDR_WIDTH-1:0] seq_addr1;
             base = ({ADDR_WIDTH{1'b1}} - SEQ_WORDS_ADDR[ADDR_WIDTH-1:0]);
             seq_addr1 = base + i[ADDR_WIDTH-1:0];
         end
+    end
+endfunction
+
+function [ADDR_WIDTH-1:0] burst_addr;
+    input [31:0] word_idx;
+    begin
+        burst_addr = burst_base + word_idx[ADDR_WIDTH-1:0];
+    end
+endfunction
+
+function [ADDR_WIDTH-1:0] next_burst_base;
+    input [ADDR_WIDTH-1:0] base;
+    reg feedback;
+    begin
+        feedback = base[ADDR_WIDTH-1] ^ base[7];
+        next_burst_base = {base[ADDR_WIDTH-2:0], feedback};
     end
 endfunction
 
@@ -204,6 +231,13 @@ function [DATA_WIDTH-1:0] apply_we;
     end
 endfunction
 
+function [DATA_WIDTH-1:0] next_lfsr_data;
+    input [DATA_WIDTH-1:0] value;
+    begin
+        next_lfsr_data = {value[DATA_WIDTH-2:0], value[DATA_WIDTH-1] ^ value[DATA_LFSR_TAP] ^ value[1]};
+    end
+endfunction
+
 function [BYTE_LANES-1:0] be_mask;
     input [2:0] step;
     begin
@@ -275,6 +309,9 @@ always @(posedge clk) begin
         soak_wait <= 32'd0;
         stress_iter <= 32'd0;
         sample_reads <= 32'd0;
+        burst_window <= 32'd0;
+        burst_word <= 32'd0;
+        burst_base <= {ADDR_WIDTH{1'b0}};
         active_addr <= {ADDR_WIDTH{1'b0}};
         expected_data <= {DATA_WIDTH{1'b0}};
         be_expected <= {DATA_WIDTH{1'b0}};
@@ -310,6 +347,9 @@ always @(posedge clk) begin
         hb_counter <= 26'd0;
     end else begin
         hb_counter <= hb_counter + 1'b1;
+        if (state != ST_DONE) begin
+            done <= 1'b0;
+        end
 
         if (cmd_valid && cmd_ready) begin
             cmd_valid <= 1'b0;
@@ -327,20 +367,30 @@ always @(posedge clk) begin
             dbg_write_data_count <= dbg_write_data_count + 1'b1;
         end
 
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+        if (wdata_pending && !wdata_valid && !cmd_pending) begin
+            wdata_valid <= 1'b1;
+        end
+`endif
+
         case (state)
             ST_SEQ0_WR_CMD: begin
                 dbg_phase <= PHASE_SEQ0;
                 active_addr <= seq_addr0(idx);
                 expected_data <= data_pattern(seq_addr0(idx), 8'h11);
-                active_we <= 4'hF;
+                active_we <= {BYTE_LANES{1'b1}};
                 cmd_we <= 1'b1;
                 cmd_addr <= seq_addr0(idx);
                 wdata_data <= data_pattern(seq_addr0(idx), 8'h11);
-                wdata_we <= 4'h0;
+                wdata_we <= {BYTE_LANES{1'b1}};
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_SEQ0_WR_WAIT;
@@ -406,15 +456,19 @@ always @(posedge clk) begin
                 dbg_phase <= PHASE_SEQ1;
                 active_addr <= seq_addr1(idx);
                 expected_data <= data_pattern(seq_addr1(idx), 8'h22);
-                active_we <= 4'hF;
+                active_we <= {BYTE_LANES{1'b1}};
                 cmd_we <= 1'b1;
                 cmd_addr <= seq_addr1(idx);
                 wdata_data <= data_pattern(seq_addr1(idx), 8'h22);
-                wdata_we <= 4'h0;
+                wdata_we <= {BYTE_LANES{1'b1}};
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_SEQ1_WR_WAIT;
@@ -458,10 +512,96 @@ always @(posedge clk) begin
                     end
                     if (idx == (SEQ_WORDS-1)) begin
                         idx <= 32'd0;
-                        state <= ST_ALIAS_WR_CMD;
+                        burst_window <= 32'd0;
+                        burst_word <= 32'd0;
+                        burst_base <= {{(ADDR_WIDTH-1){1'b0}}, 1'b1};
+                        state <= ST_BURST_WR_CMD;
                     end else begin
                         idx <= idx + 1'b1;
                         state <= ST_SEQ1_RD_CMD;
+                    end
+                end
+            end
+
+            ST_BURST_WR_CMD: begin
+                dbg_phase <= PHASE_BURST;
+                active_addr <= burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0];
+                expected_data <= data_pattern(
+                    burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0],
+                    8'h33 ^ burst_window[7:0] ^ burst_word[7:0]
+                );
+                cmd_we <= 1'b1;
+                cmd_addr <= burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0];
+                wdata_data <= data_pattern(
+                    burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0],
+                    8'h33 ^ burst_window[7:0] ^ burst_word[7:0]
+                );
+                wdata_we <= {BYTE_LANES{1'b1}};
+                if (!cmd_pending) begin
+                    cmd_valid <= 1'b1;
+                    cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
+                    wdata_valid <= 1'b1;
+`endif
+                    wdata_pending <= 1'b1;
+                end
+                state <= ST_BURST_WR_WAIT;
+            end
+
+            ST_BURST_WR_WAIT: begin
+                if (!cmd_pending && !wdata_pending) begin
+                    if (burst_word == (BURST_LEN-1)) begin
+                        burst_word <= 32'd0;
+                        state <= ST_BURST_RD_CMD;
+                    end else begin
+                        burst_word <= burst_word + 1'b1;
+                        state <= ST_BURST_WR_CMD;
+                    end
+                end
+            end
+
+            ST_BURST_RD_CMD: begin
+                dbg_phase <= PHASE_BURST;
+                active_addr <= burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0];
+                expected_data <= data_pattern(
+                    burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0],
+                    8'h33 ^ burst_window[7:0] ^ burst_word[7:0]
+                );
+                cmd_we <= 1'b0;
+                cmd_addr <= burst_addr(burst_word) ^ burst_window[ADDR_WIDTH-1:0];
+                if (!cmd_pending) begin
+                    cmd_valid <= 1'b1;
+                    cmd_pending <= 1'b1;
+                end
+                state <= ST_BURST_RD_WAIT;
+            end
+
+            ST_BURST_RD_WAIT: begin
+                if (rdata_valid) begin
+                    dbg_read_data_count <= dbg_read_data_count + 1'b1;
+                    if (rdata_data != expected_data) begin
+                        if (error_count == 32'd0) begin
+                            dbg_got <= rdata_data;
+                            dbg_expected <= expected_data;
+                            dbg_err_addr <= active_addr;
+                        end
+                        error_count <= error_count + 1'b1;
+                    end
+                    if (burst_word == (BURST_LEN-1)) begin
+                        if (burst_window == (BURST_WINDOWS-1)) begin
+                            idx <= 32'd0;
+                            state <= ST_ALIAS_WR_CMD;
+                        end else begin
+                            burst_window <= burst_window + 1'b1;
+                            burst_word <= 32'd0;
+                            burst_base <= next_burst_base(burst_base) ^ {burst_window[0], {(ADDR_WIDTH-1){1'b0}}};
+                            state <= ST_BURST_WR_CMD;
+                        end
+                    end else begin
+                        burst_word <= burst_word + 1'b1;
+                        state <= ST_BURST_RD_CMD;
                     end
                 end
             end
@@ -473,11 +613,15 @@ always @(posedge clk) begin
                 cmd_we <= 1'b1;
                 cmd_addr <= alias_addr(idx[4:0]);
                 wdata_data <= data_pattern(alias_addr(idx[4:0]), {3'd0, idx[4:0]});
-                wdata_we <= 4'h0;
+                wdata_we <= {BYTE_LANES{1'b1}};
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_ALIAS_WR_WAIT;
@@ -537,11 +681,15 @@ always @(posedge clk) begin
                 cmd_we <= 1'b1;
                 cmd_addr <= alias_addr(idx[4:0]);
                 wdata_data <= data_pattern(alias_addr(idx[4:0]), 8'h5A);
-                wdata_we <= 4'h0;
+                wdata_we <= {BYTE_LANES{1'b1}};
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_BE_BASE_WR_WAIT;
@@ -562,11 +710,15 @@ always @(posedge clk) begin
                 cmd_we <= 1'b1;
                 cmd_addr <= active_addr;
                 wdata_data <= be_data(active_addr, inner_idx[2:0]);
-                wdata_we <= ~be_mask(inner_idx[2:0]);
+                wdata_we <= be_mask(inner_idx[2:0]);
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_BE_SUB_WR_WAIT;
@@ -623,11 +775,15 @@ always @(posedge clk) begin
                 cmd_we <= 1'b1;
                 cmd_addr <= lfsr_addr;
                 wdata_data <= lfsr_data;
-                wdata_we <= 4'h0;
+                wdata_we <= {BYTE_LANES{1'b1}};
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_STRESS_WR_WAIT;
@@ -662,7 +818,7 @@ always @(posedge clk) begin
                         error_count <= error_count + 1'b1;
                     end
                     lfsr_addr <= {lfsr_addr[ADDR_WIDTH-2:0], lfsr_addr[ADDR_WIDTH-1] ^ lfsr_addr[7]};
-                    lfsr_data <= {lfsr_data[30:0], lfsr_data[31] ^ lfsr_data[21] ^ lfsr_data[1]};
+                    lfsr_data <= next_lfsr_data(lfsr_data);
                     if (stress_iter == (STRESS_ITERS-1)) begin
                         idx <= 32'd0;
                         soak_loop <= 32'd0;
@@ -682,11 +838,15 @@ always @(posedge clk) begin
                 cmd_we <= 1'b1;
                 cmd_addr <= alias_addr(idx[4:0]);
                 wdata_data <= soak_pattern(alias_addr(idx[4:0]), idx[4:0]);
-                wdata_we <= 4'h0;
+                wdata_we <= {BYTE_LANES{1'b1}};
                 if (!cmd_pending) begin
                     cmd_valid <= 1'b1;
                     cmd_pending <= 1'b1;
+`ifdef LITEDRAM_ORDERED_WRITE_DATA
+                    wdata_valid <= 1'b0;
+`else
                     wdata_valid <= 1'b1;
+`endif
                     wdata_pending <= 1'b1;
                 end
                 state <= ST_SOAK_PREP_WR_WAIT;
@@ -757,7 +917,15 @@ always @(posedge clk) begin
                 end
             end
 
+            ST_DONE: begin
+                done <= 1'b1;
+                dbg_phase <= PHASE_DONE;
+                cmd_valid <= 1'b0;
+                wdata_valid <= 1'b0;
+            end
+
             default: begin
+                done <= 1'b0;
                 cmd_valid <= 1'b0;
                 wdata_valid <= 1'b0;
                 state <= ST_DONE;

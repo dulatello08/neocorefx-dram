@@ -1,0 +1,31 @@
+# ULX3S-85F 25MHz SDR profile for Winbond W9825G6KH-class x16 SDRAM.
+# Diagnostic config: direct 16-bit native user port, matching the x16 SDRAM PHY.
+
+device: LFE5U-85F-6BG381C
+
+cpu: None
+
+memtype: SDR
+sdram_module: W9825G6KH6
+sdram_module_nb: 2
+sdram_rank_nb: 1
+sdram_phy: GENSDRPHY
+sdram_phy_cl: 3
+sdram_phy_read_latency: 4
+sdram_phy_write_latency: 0
+
+input_clk_freq: 25e6
+sys_clk_freq: 25e6
+
+cmd_buffer_depth: 8
+cmd_buffer_buffered: true
+with_auto_precharge: true
+with_bandwidth: false
+read_time: 32
+write_time: 16
+
+user_ports:
+  0:
+    type: native
+    data_width: 16
+    block_until_ready: false

@@ -22,6 +22,7 @@ STATUS_RE = re.compile(
     r"\bI[D]?=(?P<ID>[01])\s+I[E]?=(?P<IE>[01])\s+B[D]?=(?P<BD>[01])\s+B[F]?=(?P<BF>[01])\s+"
     r"P[H]?=(?P<PH>[0-9A-Fa-f]{1,2})\s+E[C]?=(?P<EC>[0-9A-Fa-f]{4,8})\s+A=(?P<A>[0-9A-Fa-f]{4,6})\s+"
     r"G=(?P<G>[0-9A-Fa-f]{4,8})\s+E=(?P<E>[0-9A-Fa-f]{4,8})(?:\s+H=?(?P<H>[01]))?"
+    r"(?:\s+WC=(?P<WC>[0-9A-Fa-f]{1,8})\s+RC=(?P<RC>[0-9A-Fa-f]{1,8}))?"
 )
 
 
@@ -37,7 +38,31 @@ class Status:
     first_got: int
     first_expected: int
     heartbeat: int
+    write_cmd_count: int | None
+    read_cmd_count: int | None
+    bridge_cmd_count: int | None
+    bridge_wdata_count: int | None
+    bridge_rdata_count: int | None
+    bridge_cmd_valid_count: int | None
+    bridge_wdata_valid_count: int | None
+    bridge_wdata_ready_count: int | None
+    bridge_state: int | None
+    core_init_done: int | None
+    core_cmd_ready: int | None
+    core_wdata_ready: int | None
+    sdram_cmd_count: int | None
+    sdram_active_count: int | None
+    sdram_write_count: int | None
+    sdram_refresh_count: int | None
     raw: str
+
+
+def token_map(line: str) -> dict[str, str]:
+    return dict(re.findall(r"([A-Z]{1,2})=([0-9A-Fa-f]+)", line))
+
+
+def opt_hex(tokens: dict[str, str], key: str) -> int | None:
+    return int(tokens[key], 16) if key in tokens else None
 
 
 def run(cmd: list[str], cwd: Path) -> None:
@@ -59,6 +84,7 @@ def detect_port() -> str | None:
 
 
 def parse_status(line: str) -> Status | None:
+    tokens = token_map(line)
     m = STATUS_RE.search(line)
     if m:
         g = m.groupdict()
@@ -73,14 +99,26 @@ def parse_status(line: str) -> Status | None:
             first_got=int(g["G"], 16),
             first_expected=int(g["E"], 16),
             heartbeat=int(g["H"] or "0"),
+            write_cmd_count=opt_hex(tokens, "WC"),
+            read_cmd_count=opt_hex(tokens, "RC"),
+            bridge_cmd_count=opt_hex(tokens, "BC"),
+            bridge_wdata_count=opt_hex(tokens, "BW"),
+            bridge_rdata_count=opt_hex(tokens, "BR"),
+            bridge_cmd_valid_count=opt_hex(tokens, "CV"),
+            bridge_wdata_valid_count=opt_hex(tokens, "WV"),
+            bridge_wdata_ready_count=opt_hex(tokens, "WY"),
+            bridge_state=opt_hex(tokens, "BS"),
+            core_init_done=opt_hex(tokens, "GD"),
+            core_cmd_ready=opt_hex(tokens, "CR"),
+            core_wdata_ready=opt_hex(tokens, "WR"),
+            sdram_cmd_count=opt_hex(tokens, "SC"),
+            sdram_active_count=opt_hex(tokens, "SA"),
+            sdram_write_count=opt_hex(tokens, "SW"),
+            sdram_refresh_count=opt_hex(tokens, "SF"),
             raw=line.strip(),
         )
 
     # Fallback parser for compact/legacy lines: KEY=VALUE token scan.
-    tokens: dict[str, str] = {}
-    for key, val in re.findall(r"([A-Z]{1,2})=([0-9A-Fa-f]+)", line):
-        tokens[key] = val
-
     req = ("ID", "IE", "BD", "BF", "EC", "A", "G", "E")
     if not all(k in tokens for k in req):
         return None
@@ -96,6 +134,22 @@ def parse_status(line: str) -> Status | None:
         first_got=int(tokens["G"], 16),
         first_expected=int(tokens["E"], 16),
         heartbeat=int(tokens.get("H", "0"), 16),
+        write_cmd_count=opt_hex(tokens, "WC"),
+        read_cmd_count=opt_hex(tokens, "RC"),
+        bridge_cmd_count=opt_hex(tokens, "BC"),
+        bridge_wdata_count=opt_hex(tokens, "BW"),
+        bridge_rdata_count=opt_hex(tokens, "BR"),
+        bridge_cmd_valid_count=opt_hex(tokens, "CV"),
+        bridge_wdata_valid_count=opt_hex(tokens, "WV"),
+        bridge_wdata_ready_count=opt_hex(tokens, "WY"),
+        bridge_state=opt_hex(tokens, "BS"),
+        core_init_done=opt_hex(tokens, "GD"),
+        core_cmd_ready=opt_hex(tokens, "CR"),
+        core_wdata_ready=opt_hex(tokens, "WR"),
+        sdram_cmd_count=opt_hex(tokens, "SC"),
+        sdram_active_count=opt_hex(tokens, "SA"),
+        sdram_write_count=opt_hex(tokens, "SW"),
+        sdram_refresh_count=opt_hex(tokens, "SF"),
         raw=line.strip(),
     )
 
@@ -149,7 +203,7 @@ def main() -> int:
             if st is not None:
                 statuses.append(st)
                 print(f"[status] {st.raw}")
-                if st.bist_done and not args.keep_listening:
+                if st.bist_done and st.phase == 0x08 and not args.keep_listening:
                     # Let a few extra lines arrive for stable summary.
                     t_end = min(t_end, time.time() + 0.8)
             else:
@@ -170,6 +224,53 @@ def main() -> int:
     print(f"- first_error_addr=0x{last.first_addr:06X}")
     print(f"- first_error_got=0x{last.first_got:08X}")
     print(f"- first_error_expected=0x{last.first_expected:08X}")
+    if last.write_cmd_count is not None and last.read_cmd_count is not None:
+        print(f"- write_cmd_count=0x{last.write_cmd_count:08X}")
+        print(f"- read_cmd_count=0x{last.read_cmd_count:08X}")
+    if (
+        last.bridge_cmd_count is not None
+        and last.bridge_wdata_count is not None
+        and last.bridge_rdata_count is not None
+    ):
+        print(f"- bridge_cmd_count=0x{last.bridge_cmd_count:08X}")
+        print(f"- bridge_wdata_count=0x{last.bridge_wdata_count:08X}")
+        print(f"- bridge_rdata_count=0x{last.bridge_rdata_count:08X}")
+    if (
+        last.bridge_cmd_valid_count is not None
+        and last.bridge_wdata_valid_count is not None
+        and last.bridge_wdata_ready_count is not None
+    ):
+        print(f"- bridge_cmd_valid_count=0x{last.bridge_cmd_valid_count:08X}")
+        print(f"- bridge_wdata_valid_count=0x{last.bridge_wdata_valid_count:08X}")
+        print(f"- bridge_wdata_ready_count=0x{last.bridge_wdata_ready_count:08X}")
+    if last.bridge_state is not None:
+        print(f"- bridge_state=0x{last.bridge_state:X}")
+    if last.core_init_done is not None:
+        print(f"- generated_core_init_done={last.core_init_done}")
+    if last.core_cmd_ready is not None and last.core_wdata_ready is not None:
+        print(f"- core_cmd_ready={last.core_cmd_ready} core_wdata_ready={last.core_wdata_ready}")
+    if (
+        last.sdram_cmd_count is not None
+        and last.sdram_active_count is not None
+        and last.sdram_write_count is not None
+        and last.sdram_refresh_count is not None
+    ):
+        print(f"- sdram_cmd_count=0x{last.sdram_cmd_count:08X}")
+        print(f"- sdram_active_count=0x{last.sdram_active_count:08X}")
+        print(f"- sdram_write_count=0x{last.sdram_write_count:08X}")
+        print(f"- sdram_refresh_count=0x{last.sdram_refresh_count:08X}")
+    bridge_activity_observed = (
+        last.bridge_cmd_count is not None
+        and last.bridge_wdata_count is not None
+        and last.bridge_rdata_count is not None
+        and (last.bridge_cmd_count != 0 or last.bridge_wdata_count != 0 or last.bridge_rdata_count != 0)
+    )
+    legacy_activity_observed = (
+        last.write_cmd_count is not None
+        and last.read_cmd_count is not None
+        and (last.write_cmd_count != 0 or last.read_cmd_count != 0)
+    )
+
     if last.init_error or last.bist_fail:
         print("Verdict: BIST FAIL")
         return 2
@@ -179,6 +280,18 @@ def main() -> int:
     if last.error_count != 0:
         print("Verdict: BIST FAIL (non-zero error_count)")
         return 2
+    if (
+        last.bridge_cmd_count is not None
+        and last.bridge_wdata_count is not None
+        and last.bridge_rdata_count is not None
+    ):
+        if not bridge_activity_observed:
+            print("Verdict: BIST INCOMPLETE (no bridge commands observed)")
+            return 4
+    elif last.write_cmd_count is not None and last.read_cmd_count is not None:
+        if not legacy_activity_observed:
+            print("Verdict: BIST INCOMPLETE (no native commands observed)")
+            return 4
     print("Verdict: BIST PASS")
     return 0
 
